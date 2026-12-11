@@ -93,7 +93,7 @@ public final class SimpleUpdater {
         let rawVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.currentVersion = currentVersion
-            ?? ((rawVersion?.isEmpty == false && rawVersion?.hasPrefix("@") == false) ? rawVersion! : "0.9.0")
+            ?? ((rawVersion?.isEmpty == false && rawVersion?.hasPrefix("@") == false) ? rawVersion! : "0.9.1")
         let rawBuild = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.currentBuild = currentBuild

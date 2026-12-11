@@ -3,7 +3,7 @@ import Foundation
 /// Version, build number, and build date reported by SimpleAudio (status bar, About sheet, HTTP API, `--version`).
 /// Stamped into the bundle's `Info.plist` by `Scripts/bundle.sh`.
 struct AppVersion: Equatable, CustomStringConvertible, Sendable {
-    static let defaultVersion = "0.9.0"
+    static let defaultVersion = "0.9.1"
 
     /// `CFBundleShortVersionString`, e.g. `"0.9.0"`.
     let version: String

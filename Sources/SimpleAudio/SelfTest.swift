@@ -48,7 +48,7 @@ enum SelfTest {
         try check(wave.channelCount == 2, "Expected stereo waveform")
 
         // 2. Verify TimelineView geometry, hit-testing, mouse gestures, and Z zoom toggle
-        try check(AppVersion.current.version == "0.9.0", "Expected version 0.9.0, got \(AppVersion.current.version)")
+        try check(AppVersion.current.version == AppVersion.defaultVersion, "Expected version \(AppVersion.defaultVersion), got \(AppVersion.current.version)")
         let tv = TimelineView(model: model)
         model.timelineView = tv
         tv.frame = CGRect(x: 0, y: 0, width: 1000, height: 500)
