@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-./Scripts/bundle.sh release
+NOTARIZE="${NOTARIZE:-1}" ./Scripts/bundle.sh release
 
 APP="build/SimpleAudio.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"

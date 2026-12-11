@@ -130,22 +130,7 @@ struct SimpleAudioApp: App {
             .disabled(!model.store.canRedo)
         }
 
-        CommandGroup(replacing: .pasteboard) {
-            Button(L("Couper", "Cut")) {
-                model.cutSelection()
-            }
-            .keyboardShortcut("x", modifiers: [.command])
-
-            Button(L("Copier", "Copy")) {
-                model.copySelection()
-            }
-            .keyboardShortcut("c", modifiers: [.command])
-
-            Button(L("Coller", "Paste")) {
-                model.pasteAtPlayhead()
-            }
-            .keyboardShortcut("v", modifiers: [.command])
-
+        CommandGroup(after: .pasteboard) {
             Button(L("Dupliquer", "Duplicate")) {
                 model.duplicateSelectedClips()
             }
@@ -174,13 +159,6 @@ struct SimpleAudioApp: App {
             Button(L("Supprimer et raccorder", "Ripple Delete")) {
                 model.deleteSelection(ripple: true)
             }
-
-            Divider()
-
-            Button(L("Tout sélectionner", "Select All")) {
-                model.selectAll()
-            }
-            .keyboardShortcut("a", modifiers: [.command])
         }
 
         CommandMenu(L("Audio", "Audio")) {
@@ -191,11 +169,11 @@ struct SimpleAudioApp: App {
 
             Divider()
 
-            Button(L("Fondu d'entrée (0.5 s)", "Fade In (0.5 s)")) {
+            Button(L("Fondu d'entrée (0,5 s)", "Fade In (0.5 s)")) {
                 model.applyFadeIn(duration: 0.5)
             }
 
-            Button(L("Fondu de sortie (0.5 s)", "Fade Out (0.5 s)")) {
+            Button(L("Fondu de sortie (0,5 s)", "Fade Out (0.5 s)")) {
                 model.applyFadeOut(duration: 0.5)
             }
 
@@ -214,7 +192,7 @@ struct SimpleAudioApp: App {
 
             Divider()
 
-            Button(L("Normaliser à -0.1 dBFS", "Normalize to -0.1 dBFS")) {
+            Button(L("Normaliser à -0,1 dBFS", "Normalize to -0.1 dBFS")) {
                 model.normalizeSelectedClips(targetDB: -0.1)
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -418,18 +396,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let args = Array(CommandLine.arguments.dropFirst())
         let langIdx = args.firstIndex(of: "--lang")
 
+        if args.contains("--help") || args.contains("-h") {
+            let helpText = L(
+                """
+                SimpleAudio — Éditeur audio & MIDI multipiste natif (cie Adrien M)
+
+                Usage :
+                  SimpleAudio [fichier.wav|.mid|.simpleaudio] [options]
+
+                Options communes :
+                  --version, -v                 Affiche la version et quitte
+                  --help, -h                    Affiche cette aide et quitte
+                  --self-test                   Exécute l'auto-test complet sur données synthétiques
+                  --snapshot <png> [--view <v>] Rend une capture PNG hors écran (main, about, help, shortcuts, settings, export, welcome)
+                  --lang fr|en                  Force la langue de l'exécution
+
+                Variables d'environnement :
+                  SIMPLE_LANG=fr|en             Langue par défaut
+                  SIMPLEAUDIO_API_PORT          Port HTTP /v1 local (défaut : 17910)
+                  SIMPLEAUDIO_OSC_IN_PORT       Port OSC UDP entrant (défaut : 9110)
+                  SIMPLE_UPDATE_URL             URL de manifeste de mise à jour JSON
+                """,
+                """
+                SimpleAudio — Native multitrack Audio & MIDI editor (cie Adrien M)
+
+                Usage:
+                  SimpleAudio [file.wav|.mid|.simpleaudio] [options]
+
+                Common options:
+                  --version, -v                 Print version and exit
+                  --help, -h                    Print this help and exit
+                  --self-test                   Run end-to-end self-test on synthetic fixtures
+                  --snapshot <png> [--view <v>] Render an offscreen PNG snapshot (main, about, help, shortcuts, settings, export, welcome)
+                  --lang fr|en                  Force execution language
+
+                Environment variables:
+                  SIMPLE_LANG=fr|en             Default language
+                  SIMPLEAUDIO_API_PORT          Local HTTP /v1 port (default: 17910)
+                  SIMPLEAUDIO_OSC_IN_PORT       Incoming OSC UDP port (default: 9110)
+                  SIMPLE_UPDATE_URL             Custom JSON update manifest URL
+                """
+            )
+            print(helpText)
+            exit(0)
+        }
+
         if args.contains("--self-test") {
             SelfTest.runAndExit()
         }
 
         if let snapIdx = args.firstIndex(of: "--snapshot") {
             let outPath = (snapIdx + 1 < args.count) ? args[snapIdx + 1] : "/tmp/simpleaudio-snapshot.png"
+            let viewIdx = args.firstIndex(of: "--view")
+            let viewName = viewIdx.flatMap { ($0 + 1 < args.count) ? args[$0 + 1] : nil }
             let positional = args.enumerated().compactMap { i, a -> String? in
                 if i == snapIdx || i == snapIdx + 1 || a.hasPrefix("-") { return nil }
                 if let langIdx, (i == langIdx || i == langIdx + 1) { return nil }
+                if let viewIdx, (i == viewIdx || i == viewIdx + 1) { return nil }
                 return a
             }.first
-            Snapshot.runCLISnapshot(outputPath: outPath, inputPath: positional)
+            Snapshot.runCLISnapshot(outputPath: outPath, inputPath: positional, viewName: viewName)
         }
     }
 
@@ -450,6 +476,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         restartNetworkServers()
+        model.onOSCFeedback = { [weak self] in
+            self?.oscServer?.sendFeedbackIfEnabled()
+        }
         observeStateForSSE()
 
         let rawArgs = Array(CommandLine.arguments.dropFirst())

@@ -10,9 +10,13 @@ public enum OSCArgument: Equatable, Sendable {
     public var doubleValue: Double? {
         switch self {
         case .int(let v): return Double(v)
-        case .float(let v): return Double(v)
+        case .float(let v):
+            let d = Double(v)
+            return d.isFinite ? d : nil
         case .bool(let v): return v ? 1 : 0
-        case .string(let s): return Double(s)
+        case .string(let s):
+            guard let d = Double(s), d.isFinite else { return nil }
+            return d
         case .color: return nil
         }
     }
@@ -20,7 +24,11 @@ public enum OSCArgument: Equatable, Sendable {
     public var intValue: Int? {
         switch self {
         case .int(let v): return Int(v)
-        case .float(let v): return Int(v.rounded())
+        case .float(let v):
+            guard v.isFinite else { return nil }
+            let rounded = Double(v).rounded()
+            guard rounded.isFinite, rounded >= Double(Int32.min), rounded <= Double(Int32.max) else { return nil }
+            return Int(rounded)
         case .bool(let v): return v ? 1 : 0
         case .string(let s): return Int(s)
         case .color: return nil
@@ -66,7 +74,7 @@ public struct OSCMessage: Equatable, Sendable {
         switch arguments[index] {
         case .bool(let b): return b
         case .int(let i): return i != 0
-        case .float(let f): return f != 0
+        case .float(let f): return f.isFinite ? (f != 0) : nil
         case .string(let s): return s == "true" || s == "1"
         case .color: return nil
         }

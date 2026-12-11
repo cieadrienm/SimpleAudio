@@ -154,7 +154,7 @@ public final class SimpleUpdater {
 
     // MARK: - Version Comparison & Feed Parsing
 
-    /// Compares two semantic version strings (and optional build numbers).
+    /// Compares two semantic version strings (including SemVer 2.0 pre-release identifiers and optional build numbers).
     /// Returns `true` iff `(candidateVersion, candidateBuild)` is strictly newer than `(currentVersion, currentBuild)`.
     public nonisolated static func isNewer(
         candidateVersion: String,
@@ -162,13 +162,35 @@ public final class SimpleUpdater {
         thanVersion currentVersion: String,
         currentBuild: Int? = nil
     ) -> Bool {
-        let candParts = normalizeVersion(candidateVersion)
-        let currParts = normalizeVersion(currentVersion)
-        let count = max(candParts.count, currParts.count)
+        let cand = parseSemVer(candidateVersion)
+        let curr = parseSemVer(currentVersion)
+        let count = max(cand.core.count, curr.core.count)
         for i in 0..<count {
-            let a = i < candParts.count ? candParts[i] : 0
-            let b = i < currParts.count ? currParts[i] : 0
+            let a = i < cand.core.count ? cand.core[i] : 0
+            let b = i < curr.core.count ? curr.core[i] : 0
             if a != b { return a > b }
+        }
+        // Per SemVer 2.0.0: a release without pre-release has higher precedence than a pre-release
+        switch (cand.prerelease.isEmpty, curr.prerelease.isEmpty) {
+        case (true, false): return true
+        case (false, true): return false
+        case (false, false):
+            let pCount = max(cand.prerelease.count, curr.prerelease.count)
+            for i in 0..<pCount {
+                if i >= cand.prerelease.count { return false }
+                if i >= curr.prerelease.count { return true }
+                let a = cand.prerelease[i]
+                let b = curr.prerelease[i]
+                if a == b { continue }
+                switch (Int(a), Int(b)) {
+                case let (ai?, bi?): return ai > bi
+                case (.some, .none): return false
+                case (.none, .some): return true
+                case (.none, .none): return a > b
+                }
+            }
+        case (true, true):
+            break
         }
         if let cb = candidateBuild, let curB = currentBuild {
             return cb > curB
@@ -176,11 +198,15 @@ public final class SimpleUpdater {
         return false
     }
 
-    private nonisolated static func normalizeVersion(_ raw: String) -> [Int] {
+    private nonisolated static func parseSemVer(_ raw: String) -> (core: [Int], prerelease: [String]) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
-        let core = trimmed.split(separator: "-").first.map(String.init) ?? trimmed
-        return core.split(separator: ".").map { Int($0) ?? 0 }
+        let noBuild = trimmed.split(separator: "+", maxSplits: 1).first.map(String.init) ?? trimmed
+        let parts = noBuild.split(separator: "-", maxSplits: 1)
+        let coreStr = parts.first.map(String.init) ?? noBuild
+        let core = coreStr.split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
+        let pre = parts.count > 1 ? parts[1].split(separator: ".").map(String.init) : []
+        return (core, pre)
     }
 
     /// Parses either a custom JSON manifest (single-app or multi-app keyed by `bundleID`) or a GitHub Release JSON payload.
@@ -382,7 +408,7 @@ public final class SimpleUpdater {
                 try Self.verifyCodeSignature(of: newAppURL)
 
                 let destURL = Self.targetInstallURL(appName: appName)
-                try Self.launchSwapAndRestartScript(newAppURL: newAppURL, destURL: destURL)
+                try Self.launchSwapAndRestartScript(newAppURL: newAppURL, destURL: destURL, tempDir: tempRoot)
 
                 await MainActor.run {
                     NSApp.terminate(nil)
@@ -472,15 +498,46 @@ public final class SimpleUpdater {
         }
     }
 
-    private nonisolated static func launchSwapAndRestartScript(newAppURL: URL, destURL: URL) throws {
-        let script = """
-        sleep 0.6; rm -rf "\(destURL.path)"; /usr/bin/ditto "\(newAppURL.path)" "\(destURL.path)"; /usr/bin/xattr -dr com.apple.quarantine "\(destURL.path)" 2>/dev/null || true; /usr/bin/open "\(destURL.path)"
+    public nonisolated static func makeSwapScript() -> String {
         """
+        set -eu
+        i=0
+        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 50 ]; do
+            sleep 0.2
+            i=$((i + 1))
+        done
+        STAGED="${DEST}.new"
+        BACKUP="${DEST}.bak"
+        rm -rf "$STAGED" "$BACKUP"
+        /usr/bin/ditto "$NEW_APP" "$STAGED"
+        /usr/bin/xattr -dr com.apple.quarantine "$STAGED" 2>/dev/null || true
+        if [ -e "$DEST" ]; then
+            mv "$DEST" "$BACKUP"
+        fi
+        if mv "$STAGED" "$DEST"; then
+            rm -rf "$BACKUP" 2>/dev/null || true
+        else
+            if [ -e "$BACKUP" ]; then mv "$BACKUP" "$DEST" 2>/dev/null || true; fi
+            rm -rf "$STAGED" "$TEMP_DIR" 2>/dev/null || true
+            exit 1
+        fi
+        /usr/bin/open "$DEST"
+        rm -rf "$TEMP_DIR" 2>/dev/null || true
+        """
+    }
+
+    private nonisolated static func launchSwapAndRestartScript(newAppURL: URL, destURL: URL, tempDir: URL) throws {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = ["-c", script]
-        proc.standardOutput = nil
-        proc.standardError = nil
+        proc.arguments = ["-c", makeSwapScript()]
+        var env = ProcessInfo.processInfo.environment
+        env["PID"] = "\(ProcessInfo.processInfo.processIdentifier)"
+        env["NEW_APP"] = newAppURL.path
+        env["DEST"] = destURL.path
+        env["TEMP_DIR"] = tempDir.path
+        proc.environment = env
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
         try proc.run()
     }
 }

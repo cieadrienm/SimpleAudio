@@ -278,10 +278,10 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(L("\(model.selectedClips.count) clips sélectionnés", "\(model.selectedClips.count) clips selected"))
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                TextButton(title: L("Fondu ↗ 0.5s", "Fade ↗ 0.5s"), compact: true) {
+                TextButton(title: L("Fondu ↗ 0,5 s", "Fade ↗ 0.5 s"), compact: true) {
                     model.applyFadeIn(duration: 0.5)
                 }
-                TextButton(title: L("Fondu ↘ 0.5s", "Fade ↘ 0.5s"), compact: true) {
+                TextButton(title: L("Fondu ↘ 0,5 s", "Fade ↘ 0.5 s"), compact: true) {
                     model.applyFadeOut(duration: 0.5)
                 }
                 TextButton(title: L("Normaliser", "Normalize"), compact: true) {

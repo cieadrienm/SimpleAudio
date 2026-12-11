@@ -23,7 +23,7 @@ struct WelcomeView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Color(nsColor: Theme.text))
                 Text(L(
-                    "Glissez des fichiers Audio (WAV, AIFF, M4A, MP3, FLAC, CAF) ou MIDI (.mid, .sf2) ici",
+                    "Glisser des fichiers Audio (WAV, AIFF, M4A, MP3, FLAC, CAF) ou MIDI (.mid, .sf2) ici",
                     "Drop Audio (WAV, AIFF, M4A, MP3, FLAC, CAF) or MIDI (.mid, .sf2) files here"
                 ))
                     .font(.system(size: 12.5))

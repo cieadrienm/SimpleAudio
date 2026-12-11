@@ -7,6 +7,7 @@ struct AboutSheet: View {
     let apiListening: Bool
     let oscPort: UInt16
     let oscListening: Bool
+    var availableUpdateVersion: String? = nil
     let openHelp: () -> Void
     var openUpdates: () -> Void = {}
     let close: () -> Void
@@ -73,6 +74,12 @@ struct AboutSheet: View {
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(Theme.text.swiftUI)
                         versionBadge
+                        if !AppVersion.current.buildDateLabel.isEmpty {
+                            Text(AppVersion.current.buildDateLabel)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.textFaint.swiftUI)
+                        }
                     }
                     Text(L(
                         "Éditeur Audio & MIDI multipiste natif ultra-léger — formes d'onde, Piano-Roll, fondus, export & OSC/MCP",
@@ -108,7 +115,7 @@ struct AboutSheet: View {
 
             // MARK: Architecture & Capabilities Grid
             VStack(alignment: .leading, spacing: 8) {
-                Text(L("ARCHITECTURE & MOTEUR AUDIO", "ARCHITECTURE & AUDIO ENGINE"))
+                Text(L("POINTS FORTS", "HIGHLIGHTS"))
                     .font(.system(size: 10, weight: .semibold))
                     .kerning(0.8)
                     .foregroundStyle(Theme.textFaint.swiftUI)
@@ -162,18 +169,22 @@ struct AboutSheet: View {
 
             // MARK: Footer (Credits + Help + OK button)
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Button {
                         if let url = URL(string: "https://adrien-m.net") {
                             NSWorkspace.shared.open(url)
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("Adrien Mondot · cie Adrien M")
+                            Text("Adrien Mondot ·")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(Theme.textDim.swiftUI)
-                            Text("· adrien-m.net ↗")
+                            Text("cie Adrien M (adrien-m.net)")
                                 .font(.system(size: 11, weight: .medium))
+                                .underline()
+                                .foregroundStyle(Theme.accent.swiftUI)
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(Theme.accent.swiftUI)
                         }
                     }
@@ -181,10 +192,10 @@ struct AboutSheet: View {
                     .help(L("Ouvrir https://adrien-m.net dans le navigateur", "Open https://adrien-m.net in browser"))
 
                     Text(L(
-                        "Éditeur audio natif macOS · Bundle \(Bundle.main.bundleIdentifier ?? "net.cieadrienm.simpleaudio")",
-                        "Native macOS audio editor · Bundle \(Bundle.main.bundleIdentifier ?? "net.cieadrienm.simpleaudio")"
+                        "Licence publique générale GNU (GPL v3+). Zéro dépendance externe, aucune télémétrie.",
+                        "GNU General Public License (GPL v3+). Zero external dependencies, no telemetry."
                     ))
-                        .font(.system(size: 10).monospacedDigit())
+                        .font(.system(size: 10))
                         .foregroundStyle(Theme.textFaint.swiftUI)
                 }
                 Spacer()
@@ -192,8 +203,17 @@ struct AboutSheet: View {
                     close()
                     openUpdates()
                 } label: {
-                    Label(L("Mises à jour…", "Check for Updates…"), systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11.5))
+                    if let relVer = availableUpdateVersion {
+                        Text(L("↑ MAJ v\(relVer)", "↑ Update v\(relVer)"))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Theme.background.swiftUI)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Theme.accent.swiftUI))
+                    } else {
+                        Label(L("Mises à jour…", "Updates…"), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11.5))
+                    }
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.textDim.swiftUI)
@@ -202,7 +222,7 @@ struct AboutSheet: View {
                     close()
                     openHelp()
                 } label: {
-                    Label(L("Aide (⌘?)", "Help (⌘?)"), systemImage: "book.closed")
+                    Label(L("Guide (⌘?)", "Guide (⌘?)"), systemImage: "book.closed")
                         .font(.system(size: 11.5))
                 }
                 .buttonStyle(.plain)
@@ -213,30 +233,35 @@ struct AboutSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 580)
+        .frame(width: 650)
         .background(Theme.panel.swiftUI)
         .preferredColorScheme(.dark)
     }
 
     private var appIconView: some View {
-        Group {
-            if let icon = NSImage(named: NSImage.applicationIconName) {
-                Image(nsImage: icon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 68, height: 68)
-                    .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
-            } else {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Theme.lane.swiftUI)
-                    .frame(width: 68, height: 68)
-                    .overlay(
-                        Image(systemName: "waveform")
-                            .font(.system(size: 28, weight: .semibold))
-                            .foregroundStyle(Theme.accent.swiftUI)
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(nsColor: NSColor(hex: 0x222731)), Color(nsColor: NSColor(hex: 0x0E1014))],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+            HStack(alignment: .center, spacing: 3.5) {
+                ForEach(Array([12.0, 24.0, 36.0, 20.0, 32.0, 16.0, 26.0, 10.0].enumerated()), id: \.offset) { idx, h in
+                    Capsule()
+                        .fill(idx == 2 ? Color(nsColor: Theme.playhead) : (idx == 4 ? Color(nsColor: Theme.rangeSelection) : Color(nsColor: Theme.accent)))
+                        .frame(width: 3.5, height: h)
+                }
             }
         }
+        .frame(width: 72, height: 72)
     }
 
     private var versionBadge: some View {

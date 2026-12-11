@@ -818,8 +818,8 @@ extension AudioProject {
             tracks[ti].clips.removeAll { c in
                 c.offset >= a - 1e-5 && c.end <= b + 1e-5
             }
-            for ci in tracks[ti].clips.indices {
-                let c = tracks[ti].clips[ci]
+            let remainingClips = tracks[ti].clips
+            for c in remainingClips {
                 if c.offset < a, c.end > a, c.end <= b {
                     trimClipEnd(id: c.id, to: a)
                 } else if c.offset >= a, c.offset < b, c.end > b {

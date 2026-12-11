@@ -1041,6 +1041,15 @@ extension TimelineView {
         ctx.restoreGState()
     }
 
+    /// Formats the musical bar/beat tag (`M2` on beat 1, `M2.3` on intermediate beats) using floor bar indexing.
+    static func rulerBarLabel(for seconds: Double, project p: AudioProject) -> String {
+        let bb = p.barBeat(forSeconds: max(0, seconds) + 1e-6)
+        if bb.beat == 1 && bb.cent < 10 {
+            return "M\(bb.bar)"
+        }
+        return "M\(bb.bar).\(bb.beat)"
+    }
+
     private func drawRuler(_ ctx: CGContext, project p: AudioProject) {
         let ruler = rulerArea
         Theme.ruler.setFill()
@@ -1061,8 +1070,7 @@ extension TimelineView {
                 let baseLabel = TimeFormat.rulerLabel(t, step: major)
                 let fullLabel: NSString
                 if p.hasMIDITracks {
-                    let barNum = Int((t / max(0.1, p.secondsPerBar)).rounded()) + 1
-                    fullLabel = "\(baseLabel) · M\(barNum)" as NSString
+                    fullLabel = "\(baseLabel) · \(Self.rulerBarLabel(for: t, project: p))" as NSString
                 } else {
                     fullLabel = baseLabel as NSString
                 }

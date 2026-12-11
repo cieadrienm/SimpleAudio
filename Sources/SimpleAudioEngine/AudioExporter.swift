@@ -66,6 +66,8 @@ public struct ExportOptions: Equatable, Sendable {
             bitRateKbps: bitRateKbps,
             channels: channels,
             normalization: norm,
+            targetPeakDB: targetPeakDB,
+            targetLUFS: targetLUFS,
             range: range
         )
     }
@@ -150,6 +152,8 @@ public struct AudioExportOptions: Equatable, Sendable {
     public var bitRateKbps: Int
     public var channels: Int
     public var normalization: AudioNormalization
+    public var targetPeakDB: Double
+    public var targetLUFS: Double
     public var range: ClosedRange<Double>?
 
     public init(
@@ -159,6 +163,8 @@ public struct AudioExportOptions: Equatable, Sendable {
         bitRateKbps: Int = 256,
         channels: Int = 2,
         normalization: AudioNormalization = .none,
+        targetPeakDB: Double = -0.1,
+        targetLUFS: Double = -14.0,
         range: ClosedRange<Double>? = nil
     ) {
         self.format = format
@@ -167,6 +173,8 @@ public struct AudioExportOptions: Equatable, Sendable {
         self.bitRateKbps = bitRateKbps
         self.channels = min(max(channels, 1), 2)
         self.normalization = normalization
+        self.targetPeakDB = targetPeakDB
+        self.targetLUFS = targetLUFS
         self.range = range
     }
 }
@@ -207,7 +215,8 @@ public enum AudioExporter {
         }
 
         let sampleRate = max(8_000, options.sampleRate)
-        let totalFrames = max(1, Int((duration * sampleRate).rounded()))
+        let renderedDuration = duration / max(0.25, plan.playbackRate)
+        let totalFrames = max(1, Int((renderedDuration * sampleRate).rounded()))
         var left = [Float](repeating: 0, count: totalFrames)
         var right = [Float](repeating: 0, count: totalFrames)
 
@@ -218,7 +227,7 @@ public enum AudioExporter {
                 while rendered < totalFrames {
                     if Task.isCancelled { throw CancellationError() }
                     let take = min(chunkFrames, totalFrames - rendered)
-                    let chunkStart = start + Double(rendered) / sampleRate
+                    let chunkStart = start + (Double(rendered) / sampleRate) * plan.playbackRate
                     _ = plan.render(
                         startTime: chunkStart,
                         frameCount: take,
@@ -249,7 +258,7 @@ public enum AudioExporter {
             vDSP_maxmgv(right, 1, &maxR, vDSP_Length(totalFrames))
             let peak = max(maxL, maxR)
             if peak > 1e-6 {
-                let target = Float(pow(10.0, -0.1 / 20.0))
+                let target = Float(pow(10.0, options.targetPeakDB / 20.0))
                 var scale = target / peak
                 vDSP_vsmul(left, 1, &scale, &left, 1, vDSP_Length(totalFrames))
                 vDSP_vsmul(right, 1, &scale, &right, 1, vDSP_Length(totalFrames))
@@ -257,7 +266,7 @@ public enum AudioExporter {
         case .lufs:
             let measuredLUFS = AudioAnalysis.measureIntegratedLUFS(left: left, right: right, sampleRate: sampleRate)
             if measuredLUFS > -65 {
-                let deltaDB = -14.0 - measuredLUFS
+                let deltaDB = options.targetLUFS - measuredLUFS
                 var scale = Float(pow(10.0, deltaDB / 20.0))
                 // Cap scale so true peak does not exceed -1.0 dBFS
                 var maxL: Float = 0, maxR: Float = 0

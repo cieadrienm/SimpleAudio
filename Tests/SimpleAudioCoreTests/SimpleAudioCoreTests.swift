@@ -86,6 +86,35 @@ struct SimpleAudioCoreTests {
         #expect(abs(proj.totalDuration - 2.0) < 1e-6)
     }
 
+    @Test("deleteRange trims multiple clips straddling boundaries safely and reversed clip trim preserves invariants")
+    func testDeleteRangeStraddlingAndReversedTrim() throws {
+        var proj = AudioProject()
+        let trackID = proj.tracks[0].id
+        let c1 = AudioClip(name: "A", path: "/tmp/a.wav", offset: 0.0, sourceStart: 0.0, duration: 1.5, sourceDuration: 5.0)
+        let c2 = AudioClip(name: "B", path: "/tmp/b.wav", offset: 1.8, sourceStart: 0.0, duration: 2.0, sourceDuration: 5.0)
+        proj.addClip(c1, toTrack: trackID)
+        proj.addClip(c2, toTrack: trackID)
+
+        // Delete [1.0 ... 2.5] straddling both c1's end and c2's start
+        proj.deleteRange(1.0...2.5, ripple: false)
+        #expect(proj.tracks[0].clips.count == 2)
+        #expect(abs(proj.tracks[0].clips[0].end - 1.0) < 1e-5)
+        #expect(abs(proj.tracks[0].clips[1].offset - 2.5) < 1e-5)
+
+        // Reversed clip trim start/end
+        let rev = AudioClip(name: "Rev", path: "/tmp/r.wav", offset: 1.0, sourceStart: 1.0, duration: 2.0, sourceDuration: 5.0, reversed: true)
+        let revID = proj.addClip(rev, toTrack: trackID)
+        proj.trimClipStart(id: revID, to: 1.5)
+        let afterStart = proj.clip(id: revID)!
+        #expect(abs(afterStart.offset - 1.5) < 1e-6)
+        #expect(abs(afterStart.duration - 1.5) < 1e-6)
+        #expect(abs(afterStart.sourceStart - 1.0) < 1e-6)
+        proj.trimClipEnd(id: revID, to: 2.5)
+        let afterEnd = proj.clip(id: revID)!
+        #expect(abs(afterEnd.duration - 1.0) < 1e-6)
+        #expect(abs(afterEnd.sourceStart - 1.5) < 1e-6)
+    }
+
     @Test("DocumentStore single write path and Undo/Redo stack")
     @MainActor
     func testDocumentStoreUndoRedo() throws {
@@ -281,5 +310,41 @@ struct SimpleAudioCoreTests {
         #expect(SimpleUpdater.verifySHA256(of: sampleData, expected: digest.uppercased()))
         #expect(!SimpleUpdater.verifySHA256(of: sampleData, expected: String(repeating: "0", count: 64)))
         #expect(SimpleUpdater.verifySHA256(of: sampleData, expected: nil))
+
+        // Pre-release SemVer ordering (G83)
+        #expect(SimpleUpdater.isNewer(candidateVersion: "1.0.0", thanVersion: "1.0.0-beta.1"))
+        #expect(!SimpleUpdater.isNewer(candidateVersion: "1.0.0-beta.1", thanVersion: "1.0.0"))
+        #expect(SimpleUpdater.isNewer(candidateVersion: "1.0.0-beta.2", thanVersion: "1.0.0-beta.1"))
+        #expect(SimpleUpdater.isNewer(candidateVersion: "1.0.0-rc.1", thanVersion: "1.0.0-beta.9"))
+        #expect(!SimpleUpdater.isNewer(candidateVersion: "1.0.0-beta.1", thanVersion: "1.0.0-beta.2"))
+
+        // Atomic swap script with $STAGED + $BACKUP rollback (never destructive rm -rf $DEST before ditto)
+        let script = SimpleUpdater.makeSwapScript()
+        #expect(script.contains("STAGED="))
+        #expect(script.contains("BACKUP="))
+        #expect(script.contains("mv \"$DEST\" \"$BACKUP\""))
+        #expect(script.contains("mv \"$BACKUP\" \"$DEST\""))
+        #expect(!script.contains("rm -rf \"$DEST\""))
+    }
+
+    @Test("OSCArgument handles NaN, Infinity, and out-of-range floats without trapping")
+    func testOSCNonFiniteArgumentsSafe() {
+        #expect(OSCArgument.float(.nan).doubleValue == nil)
+        #expect(OSCArgument.float(.infinity).doubleValue == nil)
+        #expect(OSCArgument.float(-.infinity).doubleValue == nil)
+        #expect(OSCArgument.string("nan").doubleValue == nil)
+        #expect(OSCArgument.string("inf").doubleValue == nil)
+
+        #expect(OSCArgument.float(.nan).intValue == nil)
+        #expect(OSCArgument.float(.infinity).intValue == nil)
+        #expect(OSCArgument.float(1e30).intValue == nil)
+        #expect(OSCArgument.float(-1e30).intValue == nil)
+        #expect(OSCArgument.float(42.6).intValue == 43)
+
+        let msg = OSCMessage("/test", [.float(.nan), .float(.infinity), .float(0), .float(1)])
+        #expect(msg.bool(at: 0) == nil)
+        #expect(msg.bool(at: 1) == nil)
+        #expect(msg.bool(at: 2) == false)
+        #expect(msg.bool(at: 3) == true)
     }
 }

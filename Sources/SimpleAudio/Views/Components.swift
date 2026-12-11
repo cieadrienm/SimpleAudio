@@ -32,10 +32,12 @@ struct SectionHeader: View {
 
 struct FieldRow<Content: View>: View {
     let label: String
+    var labelWidth: CGFloat = 78
     let content: Content
 
-    init(_ label: String, @ViewBuilder content: () -> Content) {
+    init(_ label: String, labelWidth: CGFloat = 78, @ViewBuilder content: () -> Content) {
         self.label = label
+        self.labelWidth = labelWidth
         self.content = content()
     }
 
@@ -44,7 +46,8 @@ struct FieldRow<Content: View>: View {
             Text(label)
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color(nsColor: Theme.textDim))
-                .frame(width: 78, alignment: .leading)
+                .lineLimit(1)
+                .frame(width: labelWidth, alignment: .leading)
             content
             Spacer(minLength: 0)
         }
@@ -277,10 +280,22 @@ struct StereoMeterView: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            meterBar(level: normalized(peakLeft), raw: peakLeft)
-            meterBar(level: normalized(peakRight), raw: peakRight)
+            HStack(spacing: 4) {
+                Text("L")
+                    .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color(nsColor: Theme.textFaint))
+                    .frame(width: 7)
+                meterBar(level: normalized(peakLeft), raw: peakLeft)
+            }
+            HStack(spacing: 4) {
+                Text("R")
+                    .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color(nsColor: Theme.textFaint))
+                    .frame(width: 7)
+                meterBar(level: normalized(peakRight), raw: peakRight)
+            }
         }
-        .frame(width: 76, height: 13)
+        .frame(width: 76, height: 15)
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
         .background(

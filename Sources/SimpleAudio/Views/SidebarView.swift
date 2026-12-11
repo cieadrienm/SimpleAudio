@@ -52,7 +52,7 @@ struct SidebarView: View {
                                         .foregroundStyle(Color(nsColor: Theme.textDim))
                                 }
                                 .buttonStyle(.plain)
-                                .help(L("Ajouter une piste MIDI", "Add MIDI Track"))
+                                .help(L("Ajouter une piste MIDI (⌃⌘N)", "Add MIDI Track (⌃⌘N)"))
 
                                 Button {
                                     model.addTrack()
@@ -137,13 +137,16 @@ struct SidebarView: View {
                 TextButton(title: L("Importer…", "Import…"), symbol: "waveform.badge.plus", compact: true) {
                     model.importAudioPanel()
                 }
+                .help(L("Importer des fichiers Audio / MIDI (⌘I)", "Import Audio / MIDI Files (⌘I)"))
                 Spacer(minLength: 2)
                 TextButton(title: "+ Audio", compact: true) {
                     model.addTrack()
                 }
+                .help(L("Ajouter une piste audio (⌥⌘N)", "Add Audio Track (⌥⌘N)"))
                 TextButton(title: "+ MIDI", compact: true) {
                     model.addMIDITrack()
                 }
+                .help(L("Ajouter une piste MIDI (⌃⌘N)", "Add MIDI Track (⌃⌘N)"))
             }
             .padding(10)
             .background(Color.black.opacity(0.18))

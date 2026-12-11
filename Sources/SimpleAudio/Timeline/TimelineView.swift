@@ -164,7 +164,10 @@ final class TimelineView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window?.makeFirstResponder(self)
+        if let window {
+            model.mainWindow = window
+            window.makeFirstResponder(self)
+        }
     }
 
     override func layout() {
@@ -920,5 +923,25 @@ final class TimelineTipView: NSView {
             at: CGPoint(x: Self.padding.width, y: Self.padding.height),
             withAttributes: attributes
         )
+    }
+}
+
+extension TimelineView {
+    /// Standard AppKit responder-chain pasteboard actions so native Edit ▸ Cut/Copy/Paste/Select All
+    /// work in all TextFields while still operating on timeline clips/notes when the timeline has focus.
+    @objc func cut(_ sender: Any?) {
+        model.cutSelection()
+    }
+
+    @objc func copy(_ sender: Any?) {
+        _ = model.copySelection()
+    }
+
+    @objc func paste(_ sender: Any?) {
+        model.pasteAtPlayhead()
+    }
+
+    @objc override func selectAll(_ sender: Any?) {
+        model.selectAll()
     }
 }

@@ -421,11 +421,17 @@ public struct PreparedClip: @unchecked Sendable {
     public let clip: AudioClip
     public let pcm: AudioPCMData
     public let linearGain: Float
+    public let leftGain: Float
+    public let rightGain: Float
 
     public init(clip: AudioClip, pcm: AudioPCMData) {
         self.clip = clip
         self.pcm = pcm
-        self.linearGain = Float(clip.linearGain)
+        let gain = clip.linearGain
+        let pan = clip.panGains
+        self.linearGain = Float(gain)
+        self.leftGain = Float(gain * pan.left)
+        self.rightGain = Float(gain * pan.right)
     }
 }
 
@@ -530,7 +536,8 @@ public struct RenderPlan: @unchecked Sendable {
                 let lastFrame = min(frameCount, Int(((c.end - startTime) / dt).rounded(.up)))
                 guard firstFrame < lastFrame else { continue }
 
-                let cGain = item.linearGain
+                let cL = item.leftGain * tL
+                let cR = item.rightGain * tR
                 let pcm = item.pcm
                 let hasFade = c.fadeIn > 1e-6 || c.fadeOut > 1e-6
 
@@ -538,14 +545,11 @@ public struct RenderPlan: @unchecked Sendable {
                     let t = startTime + Double(i) * dt
                     guard t >= c.offset, t <= c.end else { continue }
                     let local = t - c.offset
-                    var env = cGain
-                    if hasFade {
-                        env *= Float(c.fadeGain(atLocalTime: local))
-                    }
+                    let env: Float = hasFade ? Float(c.fadeGain(atLocalTime: local)) : 1.0
                     let srcTime = c.reversed ? (c.sourceStart + c.duration - local) : (c.sourceStart + local)
                     let (sL, sR) = pcm.sample(at: srcTime)
-                    outLeft[i] += sL * env * tL
-                    outRight[i] += sR * env * tR
+                    outLeft[i] += sL * env * cL
+                    outRight[i] += sR * env * cR
                 }
             }
         }

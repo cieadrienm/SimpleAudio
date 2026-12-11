@@ -124,6 +124,8 @@ final class AppModel {
 
     @ObservationIgnored weak var mainWindow: NSWindow?
     @ObservationIgnored weak var timelineView: TimelineView?
+    @ObservationIgnored var onOSCFeedback: (() -> Void)?
+    @ObservationIgnored private var lastOSCFeedbackTime: TimeInterval = 0
     @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private var flashTask: Task<Void, Never>?
     @ObservationIgnored private(set) var lastVisualUpdate = Date()
@@ -149,6 +151,13 @@ final class AppModel {
         engine.onTime = { [weak self] t in
             guard let self else { return }
             self.timelineView?.updatePlayhead(t)
+            if self.oscFeedbackEnabled {
+                let now = ProcessInfo.processInfo.systemUptime
+                if !self.engine.isPlaying || now - self.lastOSCFeedbackTime >= (1.0 / 30.0) {
+                    self.lastOSCFeedbackTime = now
+                    self.onOSCFeedback?()
+                }
+            }
         }
         loadRecentFiles()
         observeStore()
@@ -1049,7 +1058,8 @@ final class AppModel {
     static let pasteboardType = NSPasteboard.PasteboardType("net.cieadrienm.simpleaudio.slices")
     static let notePasteboardType = NSPasteboard.PasteboardType("net.cieadrienm.simpleaudio.notes")
 
-    func copySelection() {
+    @discardableResult
+    func copySelection() -> Bool {
         var slices: [ClipboardSlice] = []
         var nSlices: [NoteClipboardSlice] = []
         if let range = selectionRange, range.upperBound > range.lowerBound + 0.005 {
@@ -1068,7 +1078,7 @@ final class AppModel {
         }
         guard !slices.isEmpty || !nSlices.isEmpty else {
             flash(L("rien à copier", "nothing to copy"))
-            return
+            return false
         }
         clipboard = slices
         noteClipboard = nSlices
@@ -1084,11 +1094,11 @@ final class AppModel {
             "\(totalCount) élément\(totalCount > 1 ? "s" : "") copié\(totalCount > 1 ? "s" : "")",
             "\(totalCount) item\(totalCount > 1 ? "s" : "") copied"
         ))
+        return true
     }
 
     func cutSelection() {
-        copySelection()
-        guard !clipboard.isEmpty || !noteClipboard.isEmpty else { return }
+        guard copySelection() else { return }
         if let range = selectionRange, range.upperBound > range.lowerBound + 0.005 {
             let start = range.lowerBound
             store.perform(L("Couper la plage", "Cut Range")) {
@@ -1666,8 +1676,9 @@ final class AppModel {
     }
 
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        if showExport || showAbout || showHelp || showShortcuts { return false }
+        if showExport || showAbout || showHelp || showShortcuts || showUpdater { return false }
         if let w = event.window {
+            if let main = mainWindow, w !== main { return false }
             if w.sheetParent != nil { return false }
             if w.firstResponder is NSText { return false }
         }
@@ -1759,7 +1770,7 @@ final class AppModel {
             return true
         }
 
-        // Command+= / Command+- / Command+0 -> Zoom In / Out / Toggle Fit
+        // Command+= / Command+- / Command+0 / Command+. -> Zoom In / Out / Toggle Fit / Stop
         if flags == .command {
             switch chars {
             case "=", "+":
@@ -1770,6 +1781,9 @@ final class AppModel {
                 return true
             case "0":
                 perform(.toggleZoom)
+                return true
+            case ".":
+                perform(.stop)
                 return true
             default:
                 return false

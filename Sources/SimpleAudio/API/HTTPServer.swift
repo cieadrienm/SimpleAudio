@@ -16,7 +16,13 @@ struct HTTPResponse: Sendable {
     var body: Data
 
     static func json(_ object: Any, status: Int = 200) -> HTTPResponse {
-        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+        let data: Data
+        if JSONSerialization.isValidJSONObject(object),
+           let encoded = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
+            data = encoded
+        } else {
+            data = Data("{}".utf8)
+        }
         return HTTPResponse(status: status, contentType: "application/json; charset=utf-8", body: data)
     }
 
@@ -113,6 +119,9 @@ final class HTTPServer: @unchecked Sendable {
             if clientFD < 0 { break }
             var yes: Int32 = 1
             setsockopt(clientFD, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
+            var timeout = timeval(tv_sec: 5, tv_usec: 0)
+            setsockopt(clientFD, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            setsockopt(clientFD, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 self?.handleClient(fd: clientFD)
             }
@@ -152,7 +161,11 @@ final class HTTPServer: @unchecked Sendable {
 
         while true {
             let n = Darwin.read(fd, &chunk, chunk.count)
-            if n <= 0 { break }
+            if n < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            if n == 0 { break }
             buffer.append(contentsOf: chunk[0..<n])
 
             if headerEndIndex == nil, let range = buffer.range(of: Data("\r\n\r\n".utf8)) {
@@ -161,7 +174,7 @@ final class HTTPServer: @unchecked Sendable {
                 for line in headerStr.split(separator: "\r\n").dropFirst() {
                     let parts = line.split(separator: ":", maxSplits: 1)
                     if parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces).lowercased() == "content-length" {
-                        expectedContentLength = Int(parts[1].trimmingCharacters(in: .whitespaces)) ?? 0
+                        expectedContentLength = max(0, Int(parts[1].trimmingCharacters(in: .whitespaces)) ?? 0)
                     }
                 }
             }
@@ -229,7 +242,11 @@ final class HTTPServer: @unchecked Sendable {
             var offset = 0
             while offset < rawBuf.count {
                 let n = Darwin.write(fd, base.advanced(by: offset), rawBuf.count - offset)
-                if n <= 0 { return false }
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                if n == 0 { return false }
                 offset += n
             }
             return true

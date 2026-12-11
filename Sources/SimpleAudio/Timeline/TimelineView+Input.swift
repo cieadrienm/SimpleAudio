@@ -644,36 +644,26 @@ extension TimelineView {
 
             switch edge {
             case .start:
-                let minOffset = max(0, original.offset - original.sourceStart)
+                let minOffset: Double = original.reversed
+                    ? max(0, original.end - (original.sourceDuration - original.sourceStart))
+                    : max(0, original.offset - original.sourceStart)
                 let maxOffset = original.end - AudioClip.minDuration
                 let clampedOffset = min(max(snappedEdge, minOffset), maxOffset)
-                let delta = clampedOffset - original.offset
-                let newSourceStart = original.sourceStart + delta
-                let newDuration = original.duration - delta
+                let newDuration = original.end - clampedOffset
                 stage(L("Rogner l'entrée", "Trim In"), on: base) { proj in
-                    try? Operations.trimClip(
-                        &proj,
-                        id: clipID,
-                        offset: clampedOffset,
-                        sourceStart: newSourceStart,
-                        duration: newDuration
-                    )
+                    proj.trimClipStart(id: clipID, to: clampedOffset)
                 }
                 showTip(L("Entrée \(TimeFormat.timecode(clampedOffset)) (\(TimeFormat.shortDuration(newDuration)))", "In \(TimeFormat.timecode(clampedOffset)) (\(TimeFormat.shortDuration(newDuration)))"), at: pt)
 
             case .end:
                 let minEnd = original.offset + AudioClip.minDuration
-                let maxEnd = original.offset + (original.sourceDuration - original.sourceStart)
+                let maxEnd: Double = original.reversed
+                    ? original.offset + original.sourceEnd
+                    : original.offset + (original.sourceDuration - original.sourceStart)
                 let clampedEnd = min(max(snappedEdge, minEnd), maxEnd)
                 let newDuration = clampedEnd - original.offset
                 stage(L("Rogner la sortie", "Trim Out"), on: base) { proj in
-                    try? Operations.trimClip(
-                        &proj,
-                        id: clipID,
-                        offset: original.offset,
-                        sourceStart: original.sourceStart,
-                        duration: newDuration
-                    )
+                    proj.trimClipEnd(id: clipID, to: clampedEnd)
                 }
                 showTip(L("Sortie \(TimeFormat.timecode(clampedEnd)) (\(TimeFormat.shortDuration(newDuration)))", "Out \(TimeFormat.timecode(clampedEnd)) (\(TimeFormat.shortDuration(newDuration)))"), at: pt)
             }

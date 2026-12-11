@@ -91,7 +91,7 @@ struct UpdateSheet: View {
                 tint: Theme.textDim,
                 title: L("Prêt à vérifier les mises à jour", "Ready to check for updates"),
                 subtitle: L(
-                    "Cliquez sur « Vérifier maintenant… » pour interroger le serveur de versions.",
+                    "Cliquer sur « Vérifier maintenant… » pour interroger le serveur de versions.",
                     "Click “Check Now…” to query the release server."
                 )
             )
@@ -110,8 +110,8 @@ struct UpdateSheet: View {
                 tint: Theme.meterSafe,
                 title: L("SimpleAudio est à jour", "SimpleAudio is up to date"),
                 subtitle: L(
-                    "Vous disposez déjà de la dernière version disponible (v\(ver)).",
-                    "You are running the latest available version (v\(ver))."
+                    "La dernière version disponible (v\(ver)) est déjà installée.",
+                    "The latest available version (v\(ver)) is already installed."
                 )
             )
         case .updateAvailable(let rel):

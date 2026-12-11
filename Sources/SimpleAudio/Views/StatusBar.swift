@@ -68,6 +68,7 @@ struct StatusBar: View {
                     model.showHelp = true
                 } label: {
                     Text(L("? aide", "? help"))
+                        .lineLimit(1)
                 }
                 .buttonStyle(.plain)
                 .help(L("Ouvrir le guide d’utilisation de SimpleAudio (⌘?)", "Open SimpleAudio User Guide (⌘?)"))
@@ -76,9 +77,20 @@ struct StatusBar: View {
                     model.showShortcuts = true
                 } label: {
                     Text(L("⌘/ raccourcis", "⌘/ shortcuts"))
+                        .lineLimit(1)
                 }
                 .buttonStyle(.plain)
                 .help(L("Afficher les raccourcis clavier (⌘/)", "Show Keyboard Shortcuts (⌘/)"))
+
+                Button {
+                    model.showAbout = true
+                } label: {
+                    Text(AppVersion.current.shortLabel)
+                        .foregroundStyle(Color(nsColor: Theme.textDim))
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .help(L("À propos de SimpleAudio \(AppVersion.current.description)", "About SimpleAudio \(AppVersion.current.description)"))
 
                 if case .updateAvailable(let rel) = model.updater.state {
                     Button {
@@ -87,6 +99,7 @@ struct StatusBar: View {
                         Text(L("↑ MAJ v\(rel.version)", "↑ Update v\(rel.version)"))
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .foregroundStyle(Color(nsColor: Theme.background))
+                            .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(
@@ -97,16 +110,8 @@ struct StatusBar: View {
                     .buttonStyle(.plain)
                     .help(L("Une mise à jour (v\(rel.version)) est disponible", "An update (v\(rel.version)) is available"))
                 }
-
-                Button {
-                    model.showAbout = true
-                } label: {
-                    Text(AppVersion.current.shortLabel)
-                        .foregroundStyle(Color(nsColor: Theme.textDim))
-                }
-                .buttonStyle(.plain)
-                .help(L("À propos de SimpleAudio \(AppVersion.current.description)", "About SimpleAudio \(AppVersion.current.description)"))
             }
+            .fixedSize(horizontal: true, vertical: false)
             .font(.system(size: 10.5, design: .monospaced))
             .foregroundStyle(Color(nsColor: Theme.textFaint))
         }

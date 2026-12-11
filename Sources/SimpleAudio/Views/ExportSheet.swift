@@ -110,7 +110,7 @@ struct ExportSheet: View {
                     FieldRow(L("Niveau", "Level")) {
                         Picker("", selection: $normMode) {
                             Text(L("Niveau tel quel", "As-Is Level")).tag(0)
-                            Text(L("Normaliser crête (-0.1 dBFS)", "Peak Normalize (-0.1 dBFS)")).tag(1)
+                            Text(L("Normaliser crête (-0,1 dBFS)", "Peak Normalize (-0.1 dBFS)")).tag(1)
                             Text(L("Normaliser loudness (-14 LUFS)", "Loudness Normalize (-14 LUFS)")).tag(2)
                         }
                         .labelsHidden()

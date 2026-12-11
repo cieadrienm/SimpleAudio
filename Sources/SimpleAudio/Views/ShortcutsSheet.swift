@@ -8,6 +8,7 @@ struct ShortcutsSheet: View {
         [
             (L("Navigation & Zoom", "Navigation & Zoom"), [
                 (L("Espace", "Space"), L("Lecture / Pause", "Play / Pause")),
+                ("⌘.", L("Stop et retour au début", "Stop and Rewind")),
                 (L("↩  ou  ↖", "↩  or  ↖"), L("Retour au début (0:00)", "Rewind to Start (0:00)")),
                 (L("L  ou  ⌘L", "L  or  ⌘L"), L("Activer / Désactiver la boucle", "Toggle Loop Playback")),
                 ("←  /  →", L("Reculer / Avancer pas à pas", "Step Backward / Forward")),
@@ -22,7 +23,7 @@ struct ShortcutsSheet: View {
             ]),
             (L("Édition Audio, MIDI & Plages", "Audio, MIDI & Range Editing"), [
                 (L("B  ou  S  ou  ⌘K", "B  or  S  or  ⌘K"), L("Scinder clip ou notes à la tête de lecture", "Split clip or notes at playhead")),
-                (L("Double-clic (MIDI)", "Double-click (MIDI)"), L("Créer une note dans le Piano-Roll", "Create note in Piano Roll")),
+                (L("Double-clic", "Double-click"), L("Créer une note dans le Piano-Roll", "Create note in Piano Roll")),
                 ("Q", L("Quantifier les notes MIDI sur la grille (1/16)", "Quantize MIDI notes to 1/16th grid")),
                 ("↑  /  ↓", L("Transposer les notes MIDI (±1 demi-ton)", "Transpose MIDI notes (±1 semitone)")),
                 ("⇧↑  /  ⇧↓", L("Transposer les notes MIDI (±1 octave)", "Transpose MIDI notes (±1 octave)")),
@@ -37,11 +38,12 @@ struct ShortcutsSheet: View {
             (L("Fondus, Pistes & Fichier", "Fades, Tracks & File"), [
                 ("⌃I  /  ⌃O", L("Fondu d’entrée / de sortie rapide (0,5 s)", "Quick Fade In / Out (0.5 s)")),
                 ("X", L("Fondu enchaîné (Crossfade) entre 2 clips", "Crossfade between 2 adjacent clips")),
-                ("⇧⌘N", L("Normaliser le niveau crête à -0.1 dBFS", "Normalize peak level to -0.1 dBFS")),
+                ("⇧⌘N", L("Normaliser le niveau crête à -0,1 dBFS", "Normalize peak level to -0.1 dBFS")),
                 ("⌘R", L("Inverser le sens de lecture (Reverse)", "Reverse clip playback")),
                 ("M", L("Muet sur les clips, notes ou la piste", "Mute selected clips, notes or track")),
                 ("⌥↑  /  ⌥↓", L("Monter / Descendre la piste active (ou glisser l’en-tête)", "Move active track Up / Down (or drag header)")),
                 ("⌥⌘N  /  ⌃⌘N", L("Nouvelle piste Audio / Nouvelle piste MIDI", "New Audio Track / New MIDI Track")),
+                ("⌥⌘S  /  ⌥⌘I", L("Barre latérale / Inspecteur", "Toggle Sidebar / Inspector")),
                 ("⌘O  /  ⌘I", L("Ouvrir / Importer Audio, MIDI (.mid) ou .sf2", "Open / Import Audio, MIDI (.mid) or .sf2")),
                 ("⌘S  /  ⇧⌘S", L("Enregistrer / Enregistrer sous…", "Save / Save As…")),
                 ("⌘E", L("Exporter Audio / MIDI (multi-format & stems)…", "Export Audio / MIDI (multi-format & stems)…")),
@@ -88,7 +90,7 @@ struct ShortcutsSheet: View {
             }
 
             Text(L(
-                "Astuce : double-cliquez sur un clip pour sélectionner sa plage temporelle, ou tirez les poignées rondes en haut d’un clip pour dessiner un fondu d’entrée / sortie.",
+                "Astuce : double-cliquer sur un clip pour sélectionner sa plage temporelle, ou tirer les poignées rondes en haut d’un clip pour dessiner un fondu d’entrée / sortie.",
                 "Tip: double-click a clip to select its time range, or drag the top corner handles of a clip to shape fade-in / fade-out curves."
             ))
                 .font(.system(size: 11))

@@ -53,7 +53,7 @@ struct TransportView: View {
             ) {
                 model.togglePlay()
             }
-            IconButton(symbol: "stop.fill", helpText: L("Stop", "Stop")) {
+            IconButton(symbol: "stop.fill", helpText: L("Stop (⌘.)", "Stop (⌘.)")) {
                 model.stop()
             }
             IconButton(
@@ -110,65 +110,124 @@ struct TransportView: View {
     }
 
     private var centerActions: some View {
+        ViewThatFits(in: .horizontal) {
+            centerActionsRow(iconOnly: false)
+            centerActionsRow(iconOnly: true)
+        }
+    }
+
+    private func centerActionsRow(iconOnly: Bool) -> some View {
         HStack(spacing: 4) {
-            TextButton(title: L("Scinder", "Split"), symbol: "scissors", compact: true) {
-                model.splitAtPlayhead()
+            if iconOnly {
+                IconButton(symbol: "scissors", helpText: L("Scinder à la tête de lecture ou aux bornes de la plage (B)", "Split at playhead or selection range bounds (B)")) {
+                    model.splitAtPlayhead()
+                }
+            } else {
+                TextButton(title: L("Scinder", "Split"), symbol: "scissors", compact: true) {
+                    model.splitAtPlayhead()
+                }
+                .help(L("Scinder à la tête de lecture ou aux bornes de la plage (B)", "Split at playhead or selection range bounds (B)"))
             }
-            .help(L("Scinder à la tête de lecture ou aux bornes de la plage (B)", "Split at playhead or selection range bounds (B)"))
 
             if model.activeTrack?.isMIDI == true || !model.selectedNotes.isEmpty {
-                TextButton(
-                    title: L("Piano-Roll", "Piano Roll"),
-                    symbol: "pianokeys",
-                    prominent: model.activeTrack?.pianoRollExpanded == true,
-                    compact: true
-                ) {
-                    model.toggleSelectedTrackPianoRoll()
-                }
-                .help(L("Ouvrir/Réduire le Piano-Roll de la piste MIDI (P)", "Expand/Collapse MIDI Track Piano Roll (P)"))
+                if iconOnly {
+                    IconButton(
+                        symbol: "pianokeys",
+                        helpText: L("Ouvrir/Réduire le Piano-Roll de la piste MIDI (P)", "Expand/Collapse MIDI Track Piano Roll (P)"),
+                        active: model.activeTrack?.pianoRollExpanded == true
+                    ) {
+                        model.toggleSelectedTrackPianoRoll()
+                    }
+                    IconButton(symbol: "waveform.path.ecg", helpText: L("Quantifier les notes sur la double-croche 1/16 (Q)", "Quantize notes to 1/16th grid (Q)")) {
+                        model.quantizeSelection(subdivisionBeats: 0.25)
+                    }
+                } else {
+                    TextButton(
+                        title: L("Piano-Roll", "Piano Roll"),
+                        symbol: "pianokeys",
+                        prominent: model.activeTrack?.pianoRollExpanded == true,
+                        compact: true
+                    ) {
+                        model.toggleSelectedTrackPianoRoll()
+                    }
+                    .help(L("Ouvrir/Réduire le Piano-Roll de la piste MIDI (P)", "Expand/Collapse MIDI Track Piano Roll (P)"))
 
-                TextButton(title: L("Quantifier", "Quantize"), symbol: "waveform.path.ecg", compact: true) {
-                    model.quantizeSelection(subdivisionBeats: 0.25)
+                    TextButton(title: L("Quantifier", "Quantize"), symbol: "waveform.path.ecg", compact: true) {
+                        model.quantizeSelection(subdivisionBeats: 0.25)
+                    }
+                    .help(L("Quantifier les notes sur la double-croche 1/16 (Q)", "Quantize notes to 1/16th grid (Q)"))
                 }
-                .help(L("Quantifier les notes sur la double-croche 1/16 (Q)", "Quantize notes to 1/16th grid (Q)"))
             } else {
-                TextButton(title: L("Fondu ↗", "Fade ↗"), compact: true) {
+                TextButton(title: iconOnly ? "↗" : L("Fondu ↗", "Fade ↗"), compact: true) {
                     model.applyFadeIn(duration: 0.5)
                 }
-                .help(L("Appliquer un fondu d'entrée sur la plage ou le clip sélectionné", "Apply fade-in to selection range or selected clip"))
+                .help(L("Appliquer un fondu d'entrée sur la plage ou le clip sélectionné (⌃I)", "Apply fade-in to selection range or selected clip (⌃I)"))
 
-                TextButton(title: L("Fondu ↘", "Fade ↘"), compact: true) {
+                TextButton(title: iconOnly ? "↘" : L("Fondu ↘", "Fade ↘"), compact: true) {
                     model.applyFadeOut(duration: 0.5)
                 }
-                .help(L("Appliquer un fondu de sortie sur la plage ou le clip sélectionné", "Apply fade-out to selection range or selected clip"))
+                .help(L("Appliquer un fondu de sortie sur la plage ou le clip sélectionné (⌃O)", "Apply fade-out to selection range or selected clip (⌃O)"))
             }
 
-            TextButton(
-                title: L("Rogner", "Crop"),
-                symbol: "crop",
-                compact: true,
-                disabled: model.selectionRange == nil
-            ) {
-                model.cropToSelection()
-            }
-            .help(L("Garder uniquement la plage sélectionnée (⌘T)", "Keep only the selected time range (⌘T)"))
-
-            TextButton(
-                title: L("Silence", "Silence"),
-                symbol: "speaker.slash",
-                compact: true,
-                disabled: model.selectionRange == nil && model.selectedClips.isEmpty && model.selectedNotes.isEmpty
-            ) {
-                if model.selectionRange != nil {
-                    model.silenceSelection()
-                } else {
-                    model.toggleMuteSelectedClips()
+            if iconOnly {
+                IconButton(
+                    symbol: "crop",
+                    helpText: L("Garder uniquement la plage sélectionnée (⌘T)", "Keep only the selected time range (⌘T)")
+                ) {
+                    model.cropToSelection()
                 }
+                .disabled(model.selectionRange == nil)
+                .opacity(model.selectionRange == nil ? 0.35 : 1)
+
+                IconButton(
+                    symbol: "speaker.slash",
+                    helpText: L("Silencer la plage sélectionnée (⇧⌘M) ou couper le son du clip / des notes (M)", "Silence selected range (⇧⌘M) or mute selected clip / notes (M)")
+                ) {
+                    if model.selectionRange != nil {
+                        model.silenceSelection()
+                    } else {
+                        model.toggleMuteSelectedClips()
+                    }
+                }
+                .disabled(model.selectionRange == nil && model.selectedClips.isEmpty && model.selectedNotes.isEmpty)
+                .opacity((model.selectionRange == nil && model.selectedClips.isEmpty && model.selectedNotes.isEmpty) ? 0.35 : 1)
+            } else {
+                TextButton(
+                    title: L("Rogner", "Crop"),
+                    symbol: "crop",
+                    compact: true,
+                    disabled: model.selectionRange == nil
+                ) {
+                    model.cropToSelection()
+                }
+                .help(L("Garder uniquement la plage sélectionnée (⌘T)", "Keep only the selected time range (⌘T)"))
+
+                TextButton(
+                    title: L("Silence", "Silence"),
+                    symbol: "speaker.slash",
+                    compact: true,
+                    disabled: model.selectionRange == nil && model.selectedClips.isEmpty && model.selectedNotes.isEmpty
+                ) {
+                    if model.selectionRange != nil {
+                        model.silenceSelection()
+                    } else {
+                        model.toggleMuteSelectedClips()
+                    }
+                }
+                .help(L("Silencer la plage sélectionnée (⇧⌘M) ou couper le son du clip / des notes (M)", "Silence selected range (⇧⌘M) or mute selected clip / notes (M)"))
             }
-            .help(L("Silencer la plage sélectionnée ou couper le son du clip / des notes", "Silence selected range or mute selected clip / notes"))
 
             if model.activeTrack?.isMIDI == true {
-                soundbankMenu
+                soundbankMenu(compact: iconOnly)
+            } else if iconOnly {
+                IconButton(
+                    symbol: "waveform",
+                    helpText: L("Normaliser le niveau crête à -0,1 dBFS (⇧⌘N)", "Normalize peak level to -0.1 dBFS (⇧⌘N)")
+                ) {
+                    model.normalizeSelectedClips(targetDB: -0.1)
+                }
+                .disabled(model.selectedClips.isEmpty && model.store.project.allClips.isEmpty)
+                .opacity((model.selectedClips.isEmpty && model.store.project.allClips.isEmpty) ? 0.35 : 1)
             } else {
                 TextButton(
                     title: L("Normaliser", "Normalize"),
@@ -178,16 +237,17 @@ struct TransportView: View {
                 ) {
                     model.normalizeSelectedClips(targetDB: -0.1)
                 }
-                .help(L("Normaliser le niveau crête à -0.1 dBFS", "Normalize peak level to -0.1 dBFS"))
+                .help(L("Normaliser le niveau crête à -0,1 dBFS (⇧⌘N)", "Normalize peak level to -0.1 dBFS (⇧⌘N)"))
             }
 
             IconButton(symbol: "bookmark", helpText: L("Ajouter un marqueur (K)", "Add Marker (K)")) {
                 model.addMarkerAtPlayhead()
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var soundbankMenu: some View {
+    private func soundbankMenu(compact: Bool) -> some View {
         Menu {
             Section(L("Banques General MIDI / Synth", "General MIDI / Synth Banks")) {
                 ForEach(SoundPreset.allCases) { preset in
@@ -217,8 +277,13 @@ struct TransportView: View {
                 model.chooseSoundfontPanel()
             }
         } label: {
-            Label(model.engine.activeSoundfontName, systemImage: "pianokeys")
-                .font(.system(size: 11, weight: .medium))
+            if compact {
+                Image(systemName: "pianokeys")
+                    .font(.system(size: 11, weight: .medium))
+            } else {
+                Label(model.engine.activeSoundfontName, systemImage: "pianokeys")
+                    .font(.system(size: 11, weight: .medium))
+            }
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -270,6 +335,7 @@ struct TransportView: View {
             ) {
                 model.showExportSheet = true
             }
+            .help(L("Exporter Audio / MIDI (⌘E)", "Export Audio / MIDI (⌘E)"))
         }
     }
 }

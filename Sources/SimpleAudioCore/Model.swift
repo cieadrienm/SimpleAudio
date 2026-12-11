@@ -114,6 +114,14 @@ public struct AudioClip: Identifiable, Equatable, Codable, Sendable {
         gainDB <= -60 ? 0 : pow(10.0, gainDB / 20.0)
     }
 
+    /// Unity-center stereo balance gains: `(1, 1)` at `pan == 0` so unpanned clips remain bit-exact.
+    public var panGains: (left: Double, right: Double) {
+        let p = min(max(pan, -1), 1)
+        let left = p <= 0 ? 1.0 : cos(p * .pi / 2.0)
+        let right = p >= 0 ? 1.0 : cos(-p * .pi / 2.0)
+        return (left, right)
+    }
+
     /// Clamps `fadeIn` and `fadeOut` so they stay non-negative and their sum does not exceed `duration`.
     public mutating func clampFades() {
         fadeIn = min(max(0, fadeIn), duration)

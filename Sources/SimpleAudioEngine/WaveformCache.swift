@@ -41,8 +41,9 @@ public final class AudioPCMData: @unchecked Sendable {
     /// Reads an interpolated stereo sample `(left, right)` at `seconds` in the file.
     @inline(__always)
     public func sample(at seconds: Double) -> (Float, Float) {
-        guard frameCount > 0, seconds >= 0 else { return (0, 0) }
+        guard frameCount > 0, seconds.isFinite, seconds >= 0 else { return (0, 0) }
         let pos = seconds * sampleRate
+        guard pos.isFinite, pos < Double(frameCount) else { return (0, 0) }
         let idx = Int(pos)
         guard idx >= 0, idx < frameCount else { return (0, 0) }
         let frac = Float(pos - Double(idx))
@@ -105,9 +106,18 @@ public struct Waveform: Equatable, Sendable {
     /// Maximum peak and RMS over `[seconds, seconds + window)`.
     public func values(at seconds: Double, window: Double) -> (peak: Float, rms: Float, left: Float, right: Float) {
         guard !peaks.isEmpty, binsPerSecond > 0, seconds.isFinite else { return (0, 0, 0, 0) }
-        let a = Int((seconds * binsPerSecond + 1e-9).rounded(.down))
-        let b = Int(((seconds + max(0, window.isFinite ? window : 0)) * binsPerSecond - 1e-9).rounded(.up))
-        let lo = max(0, a), hi = min(peaks.count, max(b, a + 1))
+        let maxBins = Double(peaks.count)
+        let startBin = seconds * binsPerSecond + 1e-9
+        guard startBin.isFinite, startBin < maxBins else { return (0, 0, 0, 0) }
+        let endBin: Double
+        if window.isFinite {
+            endBin = min(maxBins, (seconds + max(0, window)) * binsPerSecond - 1e-9)
+        } else {
+            endBin = window > 0 ? maxBins : startBin
+        }
+        let a = Int(max(0.0, startBin).rounded(.down))
+        let b = Int(max(Double(a + 1), min(maxBins, endBin)).rounded(.up))
+        let lo = max(0, a), hi = min(peaks.count, b)
         guard lo < hi else { return (0, 0, 0, 0) }
         let len = vDSP_Length(hi - lo)
         var p: Float = 0, r: Float = 0, l: Float = 0, rt: Float = 0

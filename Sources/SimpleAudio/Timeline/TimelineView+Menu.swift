@@ -43,7 +43,7 @@ extension TimelineView {
             addItem(menu, L("Couper", "Cut"), action: #selector(ctxCut))
             addItem(menu, L("Dupliquer le clip", "Duplicate Clip"), action: #selector(ctxDuplicate))
             menu.addItem(.separator())
-            addItem(menu, L("Normaliser à -0.1 dBFS", "Normalize to -0.1 dBFS"), action: #selector(ctxNormalize))
+            addItem(menu, L("Normaliser à -0,1 dBFS", "Normalize to -0.1 dBFS"), action: #selector(ctxNormalize))
             addItem(menu, L("Supprimer les silences aux extrémités", "Strip Silence at Edges"), action: #selector(ctxStripSilence))
             addItem(menu, L("Inverser le sens (Reverse)", "Reverse Clip"), action: #selector(ctxReverse))
             addItem(menu, L("Activer/Couper le son du clip", "Mute/Unmute Clip"), action: #selector(ctxToggleClipMute))

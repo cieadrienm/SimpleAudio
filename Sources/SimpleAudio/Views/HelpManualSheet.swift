@@ -174,7 +174,7 @@ struct HelpManualSheet: View {
                 number: "1",
                 title: L("Ouvrir ou combiner des pistes Audio et MIDI", "Open or combine Audio and MIDI tracks"),
                 body: L(
-                    "Glissez-déposez des fichiers audio (WAV, AIFF, M4A, MP3, FLAC, CAF), des fichiers MIDI (.mid) ou des banques SoundFont (.sf2 / .dls) directement depuis le Finder. Ajoutez à tout moment une piste Audio (+ Audio) ou une piste MIDI (+ MIDI).",
+                    "Glisser-déposer des fichiers audio (WAV, AIFF, M4A, MP3, FLAC, CAF), des fichiers MIDI (.mid) ou des banques SoundFont (.sf2 / .dls) directement depuis le Finder. Ajouter à tout moment une piste Audio (+ Audio) ou une piste MIDI (+ MIDI).",
                     "Drag and drop audio files (WAV, AIFF, M4A, MP3, FLAC, CAF), MIDI files (.mid), or SoundFont banks (.sf2 / .dls) straight from Finder. Add an Audio track (+ Audio) or MIDI track (+ MIDI) at any time."
                 )
             )
@@ -182,7 +182,7 @@ struct HelpManualSheet: View {
                 number: "2",
                 title: L("Naviguer en 120 Hz et zoomer avec Z (3 niveaux sur marqueur)", "Navigate at 120 Hz and zoom with Z (3 marker levels)"),
                 body: L(
-                    "Lancez la lecture avec Espace. Appuyez sur Z pour basculer entre la vue d’ensemble et le zoom sur le curseur — ou, lorsqu'un marqueur est sélectionné, cycler entre 3 niveaux : 15 s autour du marqueur → section jusqu'au marqueur suivant → piste entière.",
+                    "Lancer la lecture avec Espace. Appuyer sur Z pour basculer entre la vue d’ensemble et le zoom sur le curseur — ou, lorsqu'un marqueur est sélectionné, cycler entre 3 niveaux : 15 s autour du marqueur → section jusqu'au marqueur suivant → piste entière.",
                     "Press Space to play. Press Z to toggle between overview and playhead zoom — or, when a marker is selected, cycle through 3 zoom levels: 15 s around marker → section to next marker → full project."
                 )
             )
@@ -190,7 +190,7 @@ struct HelpManualSheet: View {
                 number: "3",
                 title: L("Éditer les formes d'onde et le Piano-Roll MIDI (P)", "Edit waveforms and the MIDI Piano Roll (P)"),
                 body: L(
-                    "Scindez les clips ou notes avec B, ajustez les fondus sur les clips audio, ou dépliez le Piano-Roll d'une piste MIDI (bouton 🎹 ou touche P) pour dessiner des notes (double-clic), les déplacer, les quantifier (Q) ou les transposer (↑/↓).",
+                    "Scinder les clips ou notes avec B, ajuster les fondus sur les clips audio, ou déplier le Piano-Roll d'une piste MIDI (bouton 🎹 ou touche P) pour dessiner des notes (double-clic), les déplacer, les quantifier (Q) ou les transposer (↑/↓).",
                     "Split clips or notes with B, adjust fades on audio clips, or expand a MIDI track's Piano Roll (🎹 button or P key) to draw notes (double-click), move them, quantize (Q) or transpose (↑/↓)."
                 )
             )
@@ -198,8 +198,8 @@ struct HelpManualSheet: View {
                 number: "4",
                 title: L("Convertir MIDI → Audio et exporter (⌘E)", "Bounce MIDI → Audio and export (⌘E)"),
                 body: L(
-                    "Convertissez n'importe quelle piste MIDI en piste Audio WAV d'un clic dans l'inspecteur ou au clic droit, ou exportez le mixage hybride Audio + MIDI en WAV, AIFF, CAF, M4A, ALAC, FLAC, MP3 ou .mid.",
-                    "Convert any MIDI track into a WAV Audio track with one click in the inspector or context menu, or export your hybrid Audio + MIDI mix to WAV, AIFF, CAF, M4A, ALAC, FLAC, MP3 or .mid."
+                    "Convertir n'importe quelle piste MIDI en piste Audio WAV d'un clic dans l'inspecteur ou au clic droit, ou exporter le mixage hybride Audio + MIDI en WAV, AIFF, CAF, M4A, ALAC, FLAC, MP3 ou .mid.",
+                    "Convert any MIDI track into a WAV Audio track with one click in the inspector or context menu, or export the hybrid Audio + MIDI mix to WAV, AIFF, CAF, M4A, ALAC, FLAC, MP3 or .mid."
                 )
             )
 
@@ -208,8 +208,8 @@ struct HelpManualSheet: View {
                 tint: Theme.meterSafe,
                 title: L("Édition 100 % non destructive", "100% Non-Destructive Editing"),
                 text: L(
-                    "Toutes les découpes, glissements, fondus et variations de gain opèrent en mémoire sans jamais altérer vos fichiers sources sur le disque. Chaque geste constitue une étape d’annulation unique (⌘Z / ⇧⌘Z).",
-                    "All cuts, slips, fades, and gain changes happen in memory without ever altering your source files on disk. Every gesture is a single undoable step (⌘Z / ⇧⌘Z)."
+                    "Toutes les découpes, glissements, fondus et variations de gain opèrent en mémoire sans jamais altérer les fichiers sources sur le disque. Chaque geste constitue une étape d’annulation unique (⌘Z / ⇧⌘Z).",
+                    "All cuts, slips, fades, and gain changes happen in memory without ever altering source files on disk. Every gesture is a single undoable step (⌘Z / ⇧⌘Z)."
                 )
             )
         }
@@ -228,27 +228,27 @@ struct HelpManualSheet: View {
             bulletList([
                 (
                     L("Déplacer un clip (glisser le corps)", "Move a clip (drag body)"),
-                    L("Glissez horizontalement pour déplacer le clip dans le temps (avec magnétisme N sur les coupes, marqueurs et la tête de lecture) ou verticalement pour le changer de piste.", "Drag horizontally to move a clip in time (with N snapping to cuts, markers, and playhead) or vertically to move it across tracks.")
+                    L("Glisser horizontalement pour déplacer le clip dans le temps (avec magnétisme N sur les coupes, marqueurs et la tête de lecture) ou verticalement pour le changer de piste.", "Drag horizontally to move a clip in time (with N snapping to cuts, markers, and playhead) or vertically to move it across tracks.")
                 ),
                 (
                     L("Rogner l’entrée ou la sortie (glisser les bords)", "Trim in or out point (drag edges)"),
-                    L("Approchez le curseur du bord gauche ou droit d’un clip pour ajuster son point d’entrée ou de sortie sans déplacer le reste du clip (ou utilisez [ et ] au clavier).", "Hover near the left or right edge of a clip to trim its start or end without shifting the clip (or use [ and ] on the keyboard).")
+                    L("Approcher le curseur du bord gauche ou droit d’un clip pour ajuster son point d’entrée ou de sortie sans déplacer le reste du clip (ou utiliser [ et ] au clavier).", "Hover near the left or right edge of a clip to trim its start or end without shifting the clip (or use [ and ] on the keyboard).")
                 ),
                 (
                     L("Glisser le contenu source — Slip (⌥-glisser)", "Slip source content (⌥-drag)"),
-                    L("Maintenez Option (⌥) en glissant le corps d’un clip pour faire défiler l’audio source à l’intérieur des bornes du clip sans changer sa position sur la timeline.", "Hold Option (⌥) while dragging a clip body to slip the underlying source audio inside the clip boundaries without changing its timeline position.")
+                    L("Maintenir Option (⌥) en glissant le corps d’un clip pour faire défiler l’audio source à l’intérieur des bornes du clip sans changer sa position sur la timeline.", "Hold Option (⌥) while dragging a clip body to slip the underlying source audio inside the clip boundaries without changing its timeline position.")
                 ),
                 (
                     L("Sélectionner une plage temporelle (I / O ou ⇧-glisser)", "Select a time range (I / O or ⇧-drag)"),
-                    L("Glissez dans une zone vide (ou en maintenant ⇧ sur un clip ou la règle) pour définir une plage [In, Out], ou double-cliquez sur un clip pour sélectionner exactement sa durée. Les actions Copier (⌘C), Couper (⌘X), Supprimer (⌫), Rogner (⌘T), Silence (⇧⌘M) et Boucle (L) agissent alors sur cette plage.", "Drag in empty space (or hold ⇧ on a clip or ruler) to define an [In, Out] range, or double-click a clip to select its exact span. Copy (⌘C), Cut (⌘X), Delete (⌫), Crop (⌘T), Silence (⇧⌘M), and Loop (L) then operate on that range.")
+                    L("Glisser dans une zone vide (ou en maintenant ⇧ sur un clip ou la règle) pour définir une plage [In, Out], ou double-cliquer sur un clip pour sélectionner exactement sa durée. Les actions Copier (⌘C), Couper (⌘X), Supprimer (⌫), Rogner (⌘T), Silence (⇧⌘M) et Boucle (L) agissent alors sur cette plage.", "Drag in empty space (or hold ⇧ on a clip or ruler) to define an [In, Out] range, or double-click a clip to select its exact span. Copy (⌘C), Cut (⌘X), Delete (⌫), Crop (⌘T), Silence (⇧⌘M), and Loop (L) then operate on that range.")
                 ),
                 (
                     L("Poignées de fondu & 4 courbes", "Fade handles & 4 curve shapes"),
-                    L("Tirez les pastilles situées aux coins supérieurs gauche et droit d’un clip pour régler le fondu d’entrée et de sortie (ou ⌃I / ⌃O pour un fondu rapide de 0,5 s). Choisissez la forme de courbe dans l’inspecteur ou au clic droit : Cosinus (courbe en S douce), Linéaire, Exponentiel ou Logarithmique.", "Drag the circular handles at the top-left and top-right corners of a clip to adjust fade-in and fade-out (or press ⌃I / ⌃O for a quick 0.5 s fade). Choose the curve shape in the inspector or context menu: Cosine (smooth S-curve), Linear, Exponential, or Logarithmic.")
+                    L("Tirer les pastilles situées aux coins supérieurs gauche et droit d’un clip pour régler le fondu d’entrée et de sortie (ou ⌃I / ⌃O pour un fondu rapide de 0,5 s). Choisir la forme de courbe dans l’inspecteur ou au clic droit : Cosinus (courbe en S douce), Linéaire, Exponentiel ou Logarithmique.", "Drag the circular handles at the top-left and top-right corners of a clip to adjust fade-in and fade-out (or press ⌃I / ⌃O for a quick 0.5 s fade). Choose the curve shape in the inspector or context menu: Cosine (smooth S-curve), Linear, Exponential, or Logarithmic.")
                 ),
                 (
                     L("Fondu enchaîné (Crossfade, touche X)", "Crossfade (X key)"),
-                    L("Sélectionnez deux clips consécutifs sur la même piste et appuyez sur X pour créer automatiquement un fondu enchaîné équilibré.", "Select two adjacent clips on the same track and press X to automatically create a balanced crossfade.")
+                    L("Sélectionner deux clips consécutifs sur la même piste et appuyer sur X pour créer automatiquement un fondu enchaîné équilibré.", "Select two adjacent clips on the same track and press X to automatically create a balanced crossfade.")
                 ),
             ])
         }
@@ -274,8 +274,8 @@ struct HelpManualSheet: View {
                     L("Lorsqu’un projet ne comporte qu’une seule piste, celle-ci occupe automatiquement toute la hauteur de la timeline pour un montage de précision façon éditeur d’onde.", "When a project has a single track, it automatically expands to fill the timeline height for precision waveform editing.")
                 ),
                 (
-                    L("Normalisation crête (-0.1 dBFS, ⇧⌘N)", "Peak normalization (-0.1 dBFS, ⇧⌘N)"),
-                    L("Analyse instantanément l’échantillon maximal de la portion audible du clip et ajuste son gain pour atteindre -0.1 dBFS sans écrêtage.", "Instantly analyzes the peak sample of the audible clip region and adjusts clip gain to reach -0.1 dBFS without clipping.")
+                    L("Normalisation crête (-0,1 dBFS, ⇧⌘N)", "Peak normalization (-0.1 dBFS, ⇧⌘N)"),
+                    L("Analyse instantanément l’échantillon maximal de la portion audible du clip et ajuste son gain pour atteindre -0,1 dBFS sans écrêtage.", "Instantly analyzes the peak sample of the audible clip region and adjusts clip gain to reach -0.1 dBFS without clipping.")
                 ),
                 (
                     L("Élagage automatique des silences", "Automatic silence stripping"),
@@ -302,19 +302,19 @@ struct HelpManualSheet: View {
             bulletList([
                 (
                     L("Formats natifs CoreAudio & FFmpeg", "Native CoreAudio & FFmpeg formats"),
-                    L("Exportez en WAV (16 bits, 24 bits ou 32 bits flottant), AIFF, CAF, M4A (AAC), ALAC (Apple Lossless), FLAC ou MP3 (via FFmpeg si présent).", "Export to WAV (16-bit, 24-bit, or 32-bit float), AIFF, CAF, M4A (AAC), ALAC (Apple Lossless), FLAC, or MP3 (via FFmpeg if installed).")
+                    L("Export en WAV (16 bits, 24 bits ou 32 bits flottant), AIFF, CAF, M4A (AAC), ALAC (Apple Lossless), FLAC ou MP3 (via FFmpeg si présent).", "Export to WAV (16-bit, 24-bit, or 32-bit float), AIFF, CAF, M4A (AAC), ALAC (Apple Lossless), FLAC, or MP3 (via FFmpeg if installed).")
                 ),
                 (
                     L("Fréquence d’échantillonnage & Canaux", "Sample rate & Channels"),
-                    L("Choisissez 44.1 kHz, 48 kHz ou 96 kHz, en Stéréo (2 canaux) ou Mono (1 canal).", "Choose 44.1 kHz, 48 kHz, or 96 kHz, in Stereo (2 channels) or Mono (1 channel).")
+                    L("Choix entre 44,1 kHz, 48 kHz ou 96 kHz, en Stéréo (2 canaux) ou Mono (1 canal).", "Choose 44.1 kHz, 48 kHz, or 96 kHz, in Stereo (2 channels) or Mono (1 channel).")
                 ),
                 (
                     L("Normalisation au rendu", "Render normalization"),
-                    L("Appliquez au choix aucune normalisation, une normalisation Crête (-0.1 dBFS) ou une normalisation de sonie intégrée EBU R128 (-14 LUFS).", "Choose between as-is level, Peak normalization (-0.1 dBFS), or EBU R128 integrated loudness normalization (-14 LUFS).")
+                    L("Au choix : niveau tel quel, normalisation Crête (-0,1 dBFS) ou normalisation de sonie intégrée EBU R128 (-14 LUFS).", "Choose between as-is level, Peak normalization (-0.1 dBFS), or EBU R128 integrated loudness normalization (-14 LUFS).")
                 ),
                 (
                     L("Export de la plage In/Out ou Stems par piste", "In/Out range or per-track Stems export"),
-                    L("Exportez soit le projet entier, soit uniquement la plage temporelle sélectionnée [In, Out], ou cochez « Pistes séparées (Stems) » pour générer un fichier audio par piste.", "Export either the full project, only the selected [In, Out] time range, or choose “Separate Tracks (Stems)” to render one audio file per track.")
+                    L("Export du projet entier, uniquement de la plage temporelle sélectionnée [In, Out], ou en « Pistes séparées (Stems) » pour générer un fichier audio par piste.", "Export either the full project, only the selected [In, Out] time range, or choose “Separate Tracks (Stems)” to render one audio file per track.")
                 ),
             ])
         }

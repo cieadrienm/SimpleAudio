@@ -83,6 +83,7 @@ struct ContentView: View {
                 apiListening: model.apiListening,
                 oscPort: model.oscInputPort,
                 oscListening: model.oscListening,
+                availableUpdateVersion: model.updater.availableRelease?.version,
                 openHelp: {
                     DispatchQueue.main.async { model.showHelp = true }
                 },

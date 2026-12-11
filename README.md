@@ -45,7 +45,7 @@ swift test
 
 ## Crédits
 
-**cie Adrien M** (Compagnie Adrien M) — Bundle ID : `net.cieadrienm.simpleaudio`.
+**Adrien Mondot · cie Adrien M** (Compagnie Adrien M) — Bundle ID : `net.cieadrienm.simpleaudio` — [adrien-m.net/software](https://adrien-m.net/software).
 
 ## Licence
 
