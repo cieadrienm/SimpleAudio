@@ -32,7 +32,8 @@ cp "$BIN/simpleaudio-mcp" "$APP/Contents/MacOS/simpleaudio-mcp"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 for loc in fr en; do
     if [ -d "Resources/$loc.lproj" ]; then
-        cp -R "Resources/$loc.lproj" "$APP/Contents/Resources/$loc.lproj"
+        rm -rf "$APP/Contents/Resources/$loc.lproj"
+        cp -R "Resources/$loc.lproj" "$APP/Contents/Resources/"
     fi
 done
 

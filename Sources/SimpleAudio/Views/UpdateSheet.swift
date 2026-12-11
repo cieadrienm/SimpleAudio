@@ -47,6 +47,8 @@ struct UpdateSheet: View {
 
                 if case .updateAvailable(let rel) = updater.state {
                     Button(L("Plus tard", "Later"), action: close)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel(L("Reporter la mise à jour", "Postpone update"))
                     TextButton(
                         title: L("Mettre à jour et relancer", "Update & Relaunch"),
                         symbol: "arrow.down.circle.fill",
@@ -54,6 +56,7 @@ struct UpdateSheet: View {
                     ) {
                         updater.downloadAndInstall(rel)
                     }
+                    .accessibilityLabel(L("Télécharger et installer la mise à jour", "Download and install update"))
                 } else {
                     TextButton(
                         title: L("Vérifier maintenant…", "Check Now…"),
@@ -62,8 +65,10 @@ struct UpdateSheet: View {
                     ) {
                         updater.checkForUpdates(silent: false)
                     }
+                    .accessibilityLabel(L("Rechercher des mises à jour maintenant", "Check for updates now"))
                     Button(L("Fermer", "Close"), action: close)
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update sheet"))
                 }
             }
         }
@@ -124,7 +129,7 @@ struct UpdateSheet: View {
                         "Nouvelle version disponible : v\(rel.version)",
                         "New version available: v\(rel.version)"
                     ))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Theme.text.swiftUI)
                 }
 

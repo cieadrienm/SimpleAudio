@@ -6,6 +6,10 @@ The version is `VERSION` in `Scripts/bundle.sh`; each release is tagged `vX.Y.Z`
 À venir
 -------
 
+- **Robustesse `SimpleUpdater`, packaging & `UpdateSheet` (Passe 4)** :
+  - Suppression du deadlock de tube > 64 Ko et du risque de crash `try? proc.run()` suivi de `waitUntilExit()` dans `SimpleUpdater` (drainage stderr avant `waitUntilExit()`, stdout redirigé vers `FileHandle.nullDevice`).
+  - Élimination du risque d’imbrication `lproj` lors d’un build incrémental dans `Scripts/bundle.sh`.
+  - Ajout de la fermeture `Esc` (`.cancelAction`), des libellés d’accessibilité (`.accessibilityLabel`) et des chiffres tabulaires dans `UpdateSheet`.
 - **Fiabilité moteur, DSP & longévité (Passe 3)** :
   - Lecture en boucle sans coupure ni fuite au-delà de `loopEnd` (`RenderPlan.renderLoopAware` découpant le buffer audio à l’échantillon près), et suppression de l’allocation/filtrage par échantillon dans le callback temps réel.
   - Export asynchrone hors fil principal dans `ExportSheet` avec barre de progression, annulation (`Task.cancel()`) et transmission du nombre de canaux / normalisation pour les Stems.
