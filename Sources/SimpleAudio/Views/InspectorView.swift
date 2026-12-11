@@ -76,7 +76,7 @@ struct InspectorView: View {
             }
             FieldRow(L("Durée", "Duration")) {
                 Text(TimeFormat.shortDuration(range.upperBound - range.lowerBound))
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.rangeSelection))
             }
 
@@ -177,9 +177,11 @@ struct InspectorView: View {
                             try? Operations.setClipGain(&proj, id: clip.id, gainDB: 0)
                         }
                     }
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: 10, design: .monospaced).monospacedDigit())
                     .buttonStyle(.plain)
                     .foregroundStyle(Color(nsColor: Theme.accent))
+                    .accessibilityLabel(L("Réinitialiser le gain à 0 dB", "Reset gain to 0 dB"))
+                    .help(L("Réinitialiser le gain à 0 dB", "Reset gain to 0 dB"))
                 }
             }
 
@@ -393,18 +395,22 @@ struct InspectorView: View {
             FieldRow(L("Couleur", "Color")) {
                 HStack(spacing: 5) {
                     ForEach(0..<Theme.palette.count, id: \.self) { idx in
-                        Circle()
-                            .fill(Color(nsColor: Theme.trackColor(idx)))
-                            .frame(width: 13, height: 13)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(Color.white, lineWidth: track.colorIndex == idx ? 1.5 : 0)
-                            )
-                            .onTapGesture {
-                                model.store.perform(L("Couleur de la piste", "Track Color")) { proj in
-                                    try? Operations.setTrackColor(&proj, id: track.id, colorIndex: idx)
-                                }
+                        Button {
+                            model.store.perform(L("Couleur de la piste", "Track Color")) { proj in
+                                try? Operations.setTrackColor(&proj, id: track.id, colorIndex: idx)
                             }
+                        } label: {
+                            Circle()
+                                .fill(Color(nsColor: Theme.trackColor(idx)))
+                                .frame(width: 13, height: 13)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(Color.white, lineWidth: track.colorIndex == idx ? 1.5 : 0)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L("Couleur de piste \(idx + 1)", "Track color \(idx + 1)"))
+                        .help(L("Couleur \(idx + 1)", "Color \(idx + 1)"))
                     }
                 }
             }
@@ -598,14 +604,14 @@ struct InspectorView: View {
             }
 
             FieldRow(L("Fréquence", "Sample Rate")) {
-                Text("\(Int(project.sampleRate)) Hz")
-                    .font(.system(size: 11.5, design: .monospaced))
+                Text(TimeFormat.sampleRate(project.sampleRate))
+                    .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textDim))
             }
 
             FieldRow(L("Durée totale", "Total Duration")) {
                 Text(TimeFormat.timecode(project.totalDuration))
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textDim))
             }
 
@@ -621,7 +627,7 @@ struct InspectorView: View {
                     .foregroundStyle(Color(nsColor: Theme.textDim))
                 Spacer()
                 Text(":\(String(model.apiPort))")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 11, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.text))
             }
 
@@ -634,7 +640,7 @@ struct InspectorView: View {
                     .foregroundStyle(Color(nsColor: Theme.textDim))
                 Spacer()
                 Text(":\(String(model.oscInputPort))")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 11, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.text))
             }
         }

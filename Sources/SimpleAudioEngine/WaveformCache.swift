@@ -135,33 +135,76 @@ public struct Waveform: Equatable, Sendable {
     }
 }
 
-/// Thread-safe store of decoded `AudioPCMData` accessible from the real-time audio thread and offline exporter.
+/// Thread-safe LRU-bounded store of decoded `AudioPCMData` accessible from the real-time audio thread and offline exporter.
 public final class PCMStore: @unchecked Sendable {
     public static let shared = PCMStore()
 
     private let lock = NSLock()
     private var storage: [URL: AudioPCMData] = [:]
+    private var lruOrder: [URL] = []
+    private var totalBytes: Int = 0
+    public let maxBytes: Int
 
-    public init() {}
+    public init(maxBytes: Int = 512 * 1024 * 1024) {
+        self.maxBytes = max(1_024, maxBytes)
+    }
+
+    private static func byteSize(of data: AudioPCMData) -> Int {
+        data.channels.reduce(0) { $0 + $1.count * MemoryLayout<Float>.size }
+    }
 
     public func get(_ url: URL) -> AudioPCMData? {
         let key = url.standardizedFileURL
         lock.lock()
         defer { lock.unlock() }
-        return storage[key]
+        guard let found = storage[key] else { return nil }
+        if let idx = lruOrder.firstIndex(of: key) {
+            lruOrder.remove(at: idx)
+            lruOrder.append(key)
+        }
+        return found
     }
 
     public func set(_ data: AudioPCMData, for url: URL) {
         let key = url.standardizedFileURL
+        let newSize = Self.byteSize(of: data)
         lock.lock()
+        defer { lock.unlock() }
+        if let existing = storage[key] {
+            totalBytes -= Self.byteSize(of: existing)
+            if let idx = lruOrder.firstIndex(of: key) { lruOrder.remove(at: idx) }
+        }
         storage[key] = data
-        lock.unlock()
+        lruOrder.append(key)
+        totalBytes += newSize
+        while totalBytes > maxBytes, lruOrder.count > 1 {
+            let oldest = lruOrder.removeFirst()
+            if let evicted = storage.removeValue(forKey: oldest) {
+                totalBytes -= Self.byteSize(of: evicted)
+            }
+        }
     }
 
     public func remove(_ url: URL) {
         let key = url.standardizedFileURL
         lock.lock()
-        storage[key] = nil
+        if let existing = storage.removeValue(forKey: key) {
+            totalBytes -= Self.byteSize(of: existing)
+        }
+        if let idx = lruOrder.firstIndex(of: key) { lruOrder.remove(at: idx) }
+        lock.unlock()
+    }
+
+    /// Evicts entries not present in `retainedURLs` when switching projects so 24h sessions stay memory-bounded.
+    public func retainOnly(_ retainedURLs: Set<URL>) {
+        let normalized = Set(retainedURLs.map(\.standardizedFileURL))
+        lock.lock()
+        for key in Array(storage.keys) where !normalized.contains(key) {
+            if let evicted = storage.removeValue(forKey: key) {
+                totalBytes -= Self.byteSize(of: evicted)
+            }
+        }
+        lruOrder.removeAll { !normalized.contains($0) }
         lock.unlock()
     }
 
@@ -186,6 +229,7 @@ public final class WaveformCache: ObservableObject {
 
     private var store: [URL: Waveform] = [:]
     private var tasks: [URL: Task<Void, Never>] = [:]
+    private var taskTokens: [URL: UUID] = [:]
 
     public init() {}
 
@@ -245,28 +289,54 @@ public final class WaveformCache: ObservableObject {
         let key = url.standardizedFileURL
         tasks[key]?.cancel()
         tasks[key] = nil
+        taskTokens[key] = nil
         store[key] = nil
         progress[key] = nil
         PCMStore.shared.remove(key)
     }
 
+    /// Evicts cached waveforms and PCM buffers not referenced by `activeURLs` when switching documents.
+    public func retainOnly(_ activeURLs: Set<URL>) {
+        let normalized = Set(activeURLs.map(\.standardizedFileURL))
+        for key in Array(tasks.keys) where !normalized.contains(key) {
+            tasks[key]?.cancel()
+            tasks[key] = nil
+            taskTokens[key] = nil
+            progress[key] = nil
+        }
+        for key in Array(store.keys) where !normalized.contains(key) {
+            store[key] = nil
+        }
+        PCMStore.shared.retainOnly(normalized)
+    }
+
     private func start(_ url: URL) {
         guard tasks[url] == nil, store[url]?.isComplete != true else { return }
+        let token = UUID()
+        taskTokens[url] = token
         progress[url] = 0
         tasks[url] = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let (pcm, wave) = try Self.decodeFile(url: url)
-                PCMStore.shared.set(pcm, for: url)
-                await self?.land(url, wave)
+                guard !Task.isCancelled else { return }
+                await self?.land(url, wave, pcm: pcm, token: token)
+            } catch is CancellationError {
+                return
             } catch {
-                await self?.land(url, Waveform(peaks: []))
+                guard !Task.isCancelled else { return }
+                await self?.land(url, Waveform(peaks: []), pcm: nil, token: token)
             }
         }
     }
 
-    private func land(_ url: URL, _ w: Waveform) {
+    private func land(_ url: URL, _ w: Waveform, pcm: AudioPCMData?, token: UUID) {
+        guard taskTokens[url] == token else { return }
+        if let pcm {
+            PCMStore.shared.set(pcm, for: url)
+        }
         store[url] = w
         tasks[url] = nil
+        taskTokens[url] = nil
         progress[url] = nil
         onUpdate?()
     }
@@ -321,6 +391,7 @@ public final class WaveformCache: ObservableObject {
         }
 
         while file.framePosition < file.length {
+            if Task.isCancelled { throw CancellationError() }
             try file.read(into: buffer, frameCount: chunkSize)
             let n = Int(buffer.frameLength)
             guard n > 0, let floatData = buffer.floatChannelData else { break }

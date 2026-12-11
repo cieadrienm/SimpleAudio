@@ -57,9 +57,24 @@ public enum MIDIFileCodec {
         let divisionRaw = Int(readUInt16(bytes, at: 12))
 
         let ticksPerQuarter: Int
+        let smpteTicksPerSecond: Double?
         if (divisionRaw & 0x8000) != 0 {
+            let rawFPS = Int(Int8(bitPattern: UInt8((divisionRaw >> 8) & 0xFF)))
+            let ticksPerFrame = Double(divisionRaw & 0xFF)
+            let fps: Double
+            switch rawFPS {
+            case -24: fps = 24.0
+            case -25: fps = 25.0
+            case -29: fps = 29.97
+            case -30: fps = 30.0
+            default:
+                throw CodecError.unsupportedDivision
+            }
+            guard ticksPerFrame > 0 else { throw CodecError.unsupportedDivision }
+            smpteTicksPerSecond = fps * ticksPerFrame
             ticksPerQuarter = 480
         } else {
+            smpteTicksPerSecond = nil
             ticksPerQuarter = max(24, divisionRaw)
         }
 
@@ -80,19 +95,33 @@ public enum MIDIFileCodec {
             cursor += chunkLen
         }
 
-        // Gather global tempo map and time signature
-        var allTempos: [TempoChange] = []
+        // Gather global tempo map and time signature, preserving order for same-tick overrides
+        var indexedTempos: [(index: Int, change: TempoChange)] = []
         var timeSig: (num: Int, den: Int) = (4, 4)
         var rawMarkers: [(tick: Int, text: String)] = []
 
         for rt in rawTracks {
-            allTempos.append(contentsOf: rt.tempoChanges)
+            for tc in rt.tempoChanges {
+                indexedTempos.append((indexedTempos.count, tc))
+            }
             if let ts = rt.timeSignature {
                 timeSig = ts
             }
             rawMarkers.append(contentsOf: rt.markers)
         }
-        allTempos.sort { $0.tick < $1.tick }
+        indexedTempos.sort {
+            if $0.change.tick != $1.change.tick { return $0.change.tick < $1.change.tick }
+            return $0.index < $1.index
+        }
+        // Collapse duplicate tempo events at the same tick so the last event at that tick wins
+        var allTempos: [TempoChange] = []
+        for entry in indexedTempos {
+            if let last = allTempos.last, last.tick == entry.change.tick {
+                allTempos[allTempos.count - 1] = entry.change
+            } else {
+                allTempos.append(entry.change)
+            }
+        }
         if allTempos.isEmpty || allTempos[0].tick > 0 {
             allTempos.insert(TempoChange(tick: 0, microsecondsPerBeat: 500_000), at: 0)
         }
@@ -102,6 +131,9 @@ public enum MIDIFileCodec {
 
         func seconds(forTick tick: Int) -> Double {
             guard tick > 0 else { return 0 }
+            if let tps = smpteTicksPerSecond {
+                return Double(tick) / tps
+            }
             var accSeconds = 0.0
             var currentTick = 0
             var currentMicros = allTempos[0].microsecondsPerBeat
@@ -260,10 +292,11 @@ public enum MIDIFileCodec {
             )
         }
 
-        while idx < end {
+        trackLoop: while idx < end {
             guard let (delta, nextIdx) = readVLQ(slice, from: idx) else { break }
             idx = nextIdx
-            currentTick += delta
+            let (sumTick, overflow) = currentTick.addingReportingOverflow(delta)
+            currentTick = overflow ? Int.max / 2 : sumTick
             guard idx < end else { break }
 
             var status = slice[idx]
@@ -274,6 +307,9 @@ public enum MIDIFileCodec {
                 idx += 1
                 if status < 0xF0 {
                     runningStatus = status
+                } else if status < 0xF8 {
+                    // SysEx and System Common clear running status per SMF 1.0 spec
+                    runningStatus = 0
                 }
             }
 
@@ -286,6 +322,11 @@ public enum MIDIFileCodec {
                 let metaEnd = min(end, idx + metaLen)
                 let payload = slice[idx..<metaEnd]
                 idx = metaEnd
+
+                if metaType == 0x2F {
+                    // End of Track meta-event: ignore any trailing padding bytes
+                    break trackLoop
+                }
 
                 switch metaType {
                 case 0x03:
@@ -321,6 +362,16 @@ public enum MIDIFileCodec {
             } else if status == 0xF0 || status == 0xF7 {
                 guard let (sysexLen, dataStart) = readVLQ(slice, from: idx) else { break }
                 idx = min(end, dataStart + sysexLen)
+            } else if status >= 0xF1 {
+                switch status {
+                case 0xF1, 0xF3:
+                    idx = min(end, idx + 1)
+                case 0xF2:
+                    idx = min(end, idx + 2)
+                default:
+                    // 0xF6 Tune Request and 0xF8..0xFE System Real-Time have 0 data bytes
+                    break
+                }
             } else {
                 let highNibble = status & 0xF0
                 let channel = Int(status & 0x0F)
@@ -402,11 +453,15 @@ public enum MIDIFileCodec {
 
     public static func encode(_ project: AudioProject, range: ClosedRange<Double>? = nil) -> Data {
         let tpq = max(24, min(project.ticksPerQuarterNote, 9600))
-        let secondsPerBeat = 60.0 / max(20.0, project.bpm)
+        let safeBPM = project.bpm.isFinite ? min(max(project.bpm, 20.0), 300.0) : 120.0
+        let secondsPerBeat = 60.0 / safeBPM
         let startOffset = range?.lowerBound ?? 0
 
         func tick(forSeconds s: Double) -> Int {
-            max(0, Int((((s - startOffset) / secondsPerBeat) * Double(tpq)).rounded()))
+            guard s.isFinite else { return 0 }
+            let raw = ((s - startOffset) / secondsPerBeat) * Double(tpq)
+            guard raw.isFinite else { return 0 }
+            return max(0, Int(raw.rounded()))
         }
 
         var trackChunks: [[UInt8]] = []

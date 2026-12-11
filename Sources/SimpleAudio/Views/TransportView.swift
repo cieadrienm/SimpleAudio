@@ -83,7 +83,7 @@ struct TransportView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color(nsColor: Theme.rangeSelection))
                 Text("\(TimeFormat.shortDuration(range.upperBound - range.lowerBound))")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.text))
                     .lineLimit(1)
                 Button {
@@ -94,6 +94,8 @@ struct TransportView: View {
                         .foregroundStyle(Color(nsColor: Theme.textDim))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L("Effacer la plage sélectionnée", "Clear Selected Range"))
+                .help(L("Effacer la plage sélectionnée (Échap)", "Clear Selected Range (Esc)"))
             }
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 7)
@@ -290,6 +292,7 @@ struct TransportView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.06)))
+        .accessibilityLabel(L("Banque de sons MIDI", "MIDI Soundbank"))
         .help(L("Choisir la banque de sons MIDI (General MIDI ou SoundFont .sf2)", "Select MIDI soundbank (General MIDI or .sf2 SoundFont)"))
     }
 
@@ -350,19 +353,19 @@ private struct TransportTimecodeBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(TimeFormat.timecode(engine.currentTime))
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .font(.system(size: 13, weight: .semibold, design: .monospaced).monospacedDigit())
                 .foregroundStyle(Color(nsColor: Theme.text))
                 .lineLimit(1)
             Text("/")
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(Color(nsColor: Theme.textFaint))
             Text(TimeFormat.timecode(totalDuration))
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
                 .foregroundStyle(Color(nsColor: Theme.textDim))
                 .lineLimit(1)
             if hasMIDITracks {
                 Text("· \(Int(bpm)) BPM")
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.accent))
                     .lineLimit(1)
             }

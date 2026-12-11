@@ -241,10 +241,14 @@ public enum AudioExporter {
             }
         }
 
-        // Downmix to mono if requested
+        // Downmix to mono if requested (in-place without Swift CoW overlap)
         if options.channels == 1 {
             var half: Float = 0.5
-            vDSP_vasm(left, 1, right, 1, &half, &left, 1, vDSP_Length(totalFrames))
+            left.withUnsafeMutableBufferPointer { pL in
+                right.withUnsafeBufferPointer { pR in
+                    vDSP_vasm(pL.baseAddress!, 1, pR.baseAddress!, 1, &half, pL.baseAddress!, 1, vDSP_Length(totalFrames))
+                }
+            }
             right = left
         }
 
@@ -260,8 +264,12 @@ public enum AudioExporter {
             if peak > 1e-6 {
                 let target = Float(pow(10.0, options.targetPeakDB / 20.0))
                 var scale = target / peak
-                vDSP_vsmul(left, 1, &scale, &left, 1, vDSP_Length(totalFrames))
-                vDSP_vsmul(right, 1, &scale, &right, 1, vDSP_Length(totalFrames))
+                left.withUnsafeMutableBufferPointer { p in
+                    vDSP_vsmul(p.baseAddress!, 1, &scale, p.baseAddress!, 1, vDSP_Length(totalFrames))
+                }
+                right.withUnsafeMutableBufferPointer { p in
+                    vDSP_vsmul(p.baseAddress!, 1, &scale, p.baseAddress!, 1, vDSP_Length(totalFrames))
+                }
             }
         case .lufs:
             let measuredLUFS = AudioAnalysis.measureIntegratedLUFS(left: left, right: right, sampleRate: sampleRate)
@@ -277,15 +285,23 @@ public enum AudioExporter {
                 if peak * scale > ceiling, peak > 1e-6 {
                     scale = ceiling / peak
                 }
-                vDSP_vsmul(left, 1, &scale, &left, 1, vDSP_Length(totalFrames))
-                vDSP_vsmul(right, 1, &scale, &right, 1, vDSP_Length(totalFrames))
+                left.withUnsafeMutableBufferPointer { p in
+                    vDSP_vsmul(p.baseAddress!, 1, &scale, p.baseAddress!, 1, vDSP_Length(totalFrames))
+                }
+                right.withUnsafeMutableBufferPointer { p in
+                    vDSP_vsmul(p.baseAddress!, 1, &scale, p.baseAddress!, 1, vDSP_Length(totalFrames))
+                }
             }
         }
 
         // Soft clip protection at ±1.0
         var lo: Float = -1.0, hi: Float = 1.0
-        vDSP_vclip(left, 1, &lo, &hi, &left, 1, vDSP_Length(totalFrames))
-        vDSP_vclip(right, 1, &lo, &hi, &right, 1, vDSP_Length(totalFrames))
+        left.withUnsafeMutableBufferPointer { p in
+            vDSP_vclip(p.baseAddress!, 1, &lo, &hi, p.baseAddress!, 1, vDSP_Length(totalFrames))
+        }
+        right.withUnsafeMutableBufferPointer { p in
+            vDSP_vclip(p.baseAddress!, 1, &lo, &hi, p.baseAddress!, 1, vDSP_Length(totalFrames))
+        }
 
         var finalPeakL: Float = 0, finalPeakR: Float = 0
         vDSP_maxmgv(left, 1, &finalPeakL, vDSP_Length(totalFrames))
@@ -305,12 +321,14 @@ public enum AudioExporter {
         waveforms: WaveformCache? = nil,
         to destination: URL,
         options: ExportOptions = ExportOptions(),
-        baseURL: URL? = nil
+        baseURL: URL? = nil,
+        progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> ExportResult {
         if options.format == .mid {
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = MIDIFileCodec.encode(project, range: options.range)
             try data.write(to: destination, options: .atomic)
+            progress?(1.0)
             let dur = options.range.map { max(0, $0.upperBound - $0.lowerBound) } ?? project.totalDuration
             return ExportResult(
                 url: destination,
@@ -324,8 +342,9 @@ public enum AudioExporter {
             )
         }
         let ao = options.audioExportOptions
-        let mix = try renderMixdown(project: project, projectURL: baseURL, options: ao, pcmStore: .shared)
+        let mix = try renderMixdown(project: project, projectURL: baseURL, options: ao, pcmStore: .shared, progress: progress)
         try writeAudioFile(left: mix.left, right: mix.right, to: destination, options: ao)
+        progress?(1.0)
         let dur = Double(mix.left.count) / max(1, options.sampleRate)
         return ExportResult(
             url: destination,
@@ -347,12 +366,22 @@ public enum AudioExporter {
         format: ExportFormat = .wav,
         sampleRate: Double = 48_000,
         bitDepth: ExportBitDepth = .int24,
+        channels: Int = 2,
+        normalization: AudioNormalization = .none,
         range: ClosedRange<Double>? = nil,
-        baseURL: URL? = nil
+        baseURL: URL? = nil,
+        progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> [URL] {
         let baseName = baseURL?.deletingPathExtension().lastPathComponent ?? "Stem"
-        let opts = AudioExportOptions(format: format, sampleRate: sampleRate, bitDepth: bitDepth.rawValue, channels: 2, range: range)
-        return try exportStems(project: project, projectURL: baseURL, into: directory, baseName: baseName, options: opts)
+        let opts = AudioExportOptions(
+            format: format,
+            sampleRate: sampleRate,
+            bitDepth: bitDepth.rawValue,
+            channels: channels,
+            normalization: normalization,
+            range: range
+        )
+        return try exportStems(project: project, projectURL: baseURL, into: directory, baseName: baseName, options: opts, progress: progress)
     }
 
     @discardableResult
@@ -389,11 +418,16 @@ public enum AudioExporter {
         into directory: URL,
         baseName: String,
         options: AudioExportOptions = AudioExportOptions(),
-        pcmStore: PCMStore = .shared
+        pcmStore: PCMStore = .shared,
+        progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> [URL] {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let eligible = project.tracks.enumerated().filter { !$0.element.mute && (!$0.element.clips.isEmpty || !$0.element.notes.isEmpty) }
         var written: [URL] = []
-        for (i, track) in project.tracks.enumerated() where !track.mute && (!track.clips.isEmpty || !track.notes.isEmpty) {
+        for (stemIdx, entry) in eligible.enumerated() {
+            if Task.isCancelled { throw CancellationError() }
+            let i = entry.offset
+            let track = entry.element
             var single = project
             var soloTrack = track
             soloTrack.solo = false
@@ -401,9 +435,13 @@ public enum AudioExporter {
             let safeTrackName = track.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             let fileName = "\(baseName)-\(String(format: "%02d", i + 1))-\(safeTrackName).\(options.format.fileExtension)"
             let outURL = directory.appendingPathComponent(fileName)
-            _ = try export(project: single, projectURL: projectURL, to: outURL, options: options, pcmStore: pcmStore)
+            let totalStems = Double(max(1, eligible.count))
+            _ = try export(project: single, projectURL: projectURL, to: outURL, options: options, pcmStore: pcmStore) { p in
+                progress?((Double(stemIdx) + p) / totalStems)
+            }
             written.append(outURL)
         }
+        progress?(1.0)
         return written
     }
 
@@ -468,34 +506,44 @@ public enum AudioExporter {
             return
         }
 
-        let frames = AVAudioFrameCount(left.count)
+        let totalFrames = left.count
         let ch = AVAudioChannelCount(options.channels)
+        let chunkFrames = min(65_536, max(1, totalFrames))
         guard let processingFormat = AVAudioFormat(standardFormatWithSampleRate: options.sampleRate, channels: ch),
-              let pcmBuffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: frames),
+              let pcmBuffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: AVAudioFrameCount(chunkFrames)),
               let floatData = pcmBuffer.floatChannelData else {
             throw AudioExportError.cannotCreateFile(destination.lastPathComponent)
         }
-        pcmBuffer.frameLength = frames
-        left.withUnsafeBufferPointer { src in
-            floatData[0].update(from: src.baseAddress!, count: left.count)
-        }
-        if options.channels >= 2 {
-            right.withUnsafeBufferPointer { src in
-                floatData[1].update(from: src.baseAddress!, count: right.count)
-            }
-        }
 
         let settings = fileSettings(for: options)
-        let isFloat = (settings[AVLinearPCMIsFloatKey] as? Bool) ?? false
 
         do {
+            // `processingFormat` is always non-interleaved Float32; match `interleaved: false` across all CoreAudio formats including FLAC.
             let outFile = try AVAudioFile(
                 forWriting: destination,
                 settings: settings,
                 commonFormat: .pcmFormatFloat32,
-                interleaved: !isFloat && options.format == .flac
+                interleaved: false
             )
-            try outFile.write(from: pcmBuffer)
+            var offset = 0
+            try left.withUnsafeBufferPointer { srcL in
+                try right.withUnsafeBufferPointer { srcR in
+                    while offset < totalFrames {
+                        if Task.isCancelled { throw CancellationError() }
+                        let count = min(chunkFrames, totalFrames - offset)
+                        pcmBuffer.frameLength = AVAudioFrameCount(count)
+                        floatData[0].update(from: srcL.baseAddress! + offset, count: count)
+                        if options.channels >= 2 {
+                            floatData[1].update(from: srcR.baseAddress! + offset, count: count)
+                        }
+                        try outFile.write(from: pcmBuffer)
+                        offset += count
+                    }
+                }
+            }
+        } catch let cancel as CancellationError {
+            try? fm.removeItem(at: destination)
+            throw cancel
         } catch {
             // Fallback to ffmpeg if system encoder refuses specific bit-depth/container combo
             if let ffmpeg = findFFmpeg() {
@@ -538,8 +586,8 @@ public enum AudioExporter {
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: sr,
                 AVNumberOfChannelsKey: ch,
-                AVLinearPCMBitDepthKey: 32,
-                AVLinearPCMIsFloatKey: true,
+                AVLinearPCMBitDepthKey: depth,
+                AVLinearPCMIsFloatKey: isFloat,
                 AVLinearPCMIsBigEndianKey: false,
                 AVLinearPCMIsNonInterleaved: false,
             ]
@@ -631,11 +679,59 @@ public enum AudioExporter {
         let errPipe = Pipe()
         process.standardError = errPipe
         process.standardOutput = FileHandle.nullDevice
+
+        // Drain stderr concurrently to prevent 64 KB pipe buffer deadlocks
+        final class ErrCollector: @unchecked Sendable {
+            private let lock = NSLock()
+            private var data = Data()
+            func append(_ chunk: Data) {
+                lock.lock()
+                if data.count < 65_536 {
+                    data.append(chunk.prefix(65_536 - data.count))
+                }
+                lock.unlock()
+            }
+            func string() -> String {
+                lock.lock()
+                defer { lock.unlock() }
+                return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        let collector = ErrCollector()
+        let readGroup = DispatchGroup()
+        readGroup.enter()
+        let readHandle = errPipe.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async {
+            while true {
+                let chunk = readHandle.availableData
+                if chunk.isEmpty { break }
+                collector.append(chunk)
+            }
+            readGroup.leave()
+        }
+
         try process.run()
-        process.waitUntilExit()
+        let deadline = Date().addingTimeInterval(180)
+        while process.isRunning {
+            if Task.isCancelled {
+                process.terminate()
+                process.waitUntilExit()
+                readGroup.wait()
+                try? FileManager.default.removeItem(at: destination)
+                throw CancellationError()
+            }
+            if Date() > deadline {
+                process.terminate()
+                process.waitUntilExit()
+                readGroup.wait()
+                try? FileManager.default.removeItem(at: destination)
+                throw AudioExportError.encodingFailed("ffmpeg timed out")
+            }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        readGroup.wait()
         guard process.terminationStatus == 0 else {
-            let msg = String(decoding: errPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let msg = collector.string()
             throw AudioExportError.encodingFailed(msg.isEmpty ? "ffmpeg code \(process.terminationStatus)" : msg)
         }
     }

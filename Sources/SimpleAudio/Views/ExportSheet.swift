@@ -15,6 +15,8 @@ struct ExportSheet: View {
     @State private var exportStems: Bool = false
     @State private var normMode: Int = 0 // 0 = off, 1 = Peak -0.1 dBFS, 2 = -14 LUFS
     @State private var exporting: Bool = false
+    @State private var exportProgress: Double = 0
+    @State private var exportTask: Task<Void, Never>?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -24,7 +26,7 @@ struct ExportSheet: View {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color(nsColor: Theme.accent))
-                Text(L("Exporter l'audio", "Export Audio"))
+                Text(format == .mid ? L("Exporter en MIDI", "Export MIDI") : L("Exporter l'audio", "Export Audio"))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color(nsColor: Theme.text))
                 Spacer()
@@ -128,6 +130,17 @@ struct ExportSheet: View {
                 }
             }
 
+            if exporting {
+                HStack(spacing: 8) {
+                    ProgressView(value: exportProgress, total: 1.0)
+                        .tint(Color(nsColor: Theme.accent))
+                    Text("\(Int((exportProgress * 100).rounded())) %")
+                        .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(Color(nsColor: Theme.textDim))
+                        .frame(width: 38, alignment: .trailing)
+                }
+            }
+
             if let errorMessage {
                 Text(errorMessage)
                     .font(.system(size: 11.5))
@@ -138,6 +151,9 @@ struct ExportSheet: View {
 
             HStack {
                 TextButton(title: L("Annuler", "Cancel")) {
+                    exportTask?.cancel()
+                    exportTask = nil
+                    exporting = false
                     model.showExportSheet = false
                 }
                 Spacer()
@@ -160,11 +176,23 @@ struct ExportSheet: View {
                 exportRangeOnly = true
             }
         }
+        .onDisappear {
+            exportTask?.cancel()
+            exportTask = nil
+        }
     }
 
     private func runExport() {
         errorMessage = nil
         let range = exportRangeOnly ? model.selectionRange : nil
+        let projectSnapshot = model.store.project
+        let baseURL = model.store.url
+        let selectedFormat = format
+        let selectedRate = sampleRate
+        let selectedDepth = bitDepth
+        let selectedChannels = channels
+        let selectedNormMode = normMode
+        let norm: AudioNormalization = selectedNormMode == 2 ? .lufs : (selectedNormMode == 1 ? .peak : .none)
 
         if exportStems {
             let panel = NSOpenPanel()
@@ -175,66 +203,106 @@ struct ExportSheet: View {
             guard panel.runModal() == .OK, let folder = panel.url else { return }
 
             exporting = true
-            do {
-                let urls = try AudioExporter.exportStems(
-                    project: model.store.project,
-                    waveforms: model.waveforms,
-                    directory: folder,
-                    format: format,
-                    sampleRate: sampleRate,
-                    bitDepth: bitDepth,
-                    range: range,
-                    baseURL: model.store.url
-                )
-                exporting = false
-                model.statusMessage = L(
-                    "\(urls.count) pistes exportées vers \(folder.lastPathComponent)",
-                    "\(urls.count) stems exported to \(folder.lastPathComponent)"
-                )
-                model.showExportSheet = false
-            } catch {
-                exporting = false
-                errorMessage = error.localizedDescription
+            exportProgress = 0
+            exportTask = Task.detached(priority: .userInitiated) {
+                do {
+                    let urls = try AudioExporter.exportStems(
+                        project: projectSnapshot,
+                        waveforms: nil,
+                        directory: folder,
+                        format: selectedFormat,
+                        sampleRate: selectedRate,
+                        bitDepth: selectedDepth,
+                        channels: selectedChannels,
+                        normalization: norm,
+                        range: range,
+                        baseURL: baseURL,
+                        progress: { p in
+                            Task { @MainActor in
+                                exportProgress = p
+                            }
+                        }
+                    )
+                    await MainActor.run {
+                        exporting = false
+                        exportTask = nil
+                        model.statusMessage = L(
+                            "\(urls.count) pistes exportées vers \(folder.lastPathComponent)",
+                            "\(urls.count) stems exported to \(folder.lastPathComponent)"
+                        )
+                        model.showExportSheet = false
+                    }
+                } catch is CancellationError {
+                    await MainActor.run {
+                        exporting = false
+                        exportTask = nil
+                    }
+                } catch {
+                    await MainActor.run {
+                        exporting = false
+                        exportTask = nil
+                        errorMessage = error.localizedDescription
+                    }
+                }
             }
         } else {
             let panel = NSSavePanel()
             panel.title = L("Exporter l'audio", "Export Audio")
-            let baseName = model.store.url?.deletingPathExtension().lastPathComponent ?? "Export"
-            panel.nameFieldStringValue = "\(baseName).\(format.fileExtension)"
+            let baseName = baseURL?.deletingPathExtension().lastPathComponent ?? "Export"
+            panel.nameFieldStringValue = "\(baseName).\(selectedFormat.fileExtension)"
             guard panel.runModal() == .OK, let dest = panel.url else { return }
 
             exporting = true
+            exportProgress = 0
             let opts = ExportOptions(
-                format: format,
-                sampleRate: sampleRate,
-                bitDepth: bitDepth,
-                channels: channels,
+                format: selectedFormat,
+                sampleRate: selectedRate,
+                bitDepth: selectedDepth,
+                channels: selectedChannels,
                 range: range,
-                normalizePeak: normMode == 1,
+                normalizePeak: selectedNormMode == 1,
                 targetPeakDB: -0.1,
-                normalizeLUFS: normMode == 2,
+                normalizeLUFS: selectedNormMode == 2,
                 targetLUFS: -14.0
             )
-            do {
-                let res = try AudioExporter.export(
-                    project: model.store.project,
-                    waveforms: model.waveforms,
-                    to: dest,
-                    options: opts,
-                    baseURL: model.store.url
-                )
-                exporting = false
-                model.statusMessage = String(
-                    format: L("Exporté : %@ (%.2f s, %.1f dBFS, %.1f LUFS)", "Exported: %@ (%.2f s, %.1f dBFS, %.1f LUFS)"),
-                    res.url.lastPathComponent,
-                    res.duration,
-                    res.peakDB,
-                    res.integratedLUFS
-                )
-                model.showExportSheet = false
-            } catch {
-                exporting = false
-                errorMessage = error.localizedDescription
+            exportTask = Task.detached(priority: .userInitiated) {
+                do {
+                    let res = try AudioExporter.export(
+                        project: projectSnapshot,
+                        waveforms: nil,
+                        to: dest,
+                        options: opts,
+                        baseURL: baseURL,
+                        progress: { p in
+                            Task { @MainActor in
+                                exportProgress = p
+                            }
+                        }
+                    )
+                    await MainActor.run {
+                        exporting = false
+                        exportTask = nil
+                        model.statusMessage = String(
+                            format: L("Exporté : %@ (%.2f s, %.1f dBFS, %.1f LUFS)", "Exported: %@ (%.2f s, %.1f dBFS, %.1f LUFS)"),
+                            res.url.lastPathComponent,
+                            res.duration,
+                            res.peakDB,
+                            res.integratedLUFS
+                        )
+                        model.showExportSheet = false
+                    }
+                } catch is CancellationError {
+                    await MainActor.run {
+                        exporting = false
+                        exportTask = nil
+                    }
+                } catch {
+                    await MainActor.run {
+                        exporting = false
+                        exportTask = nil
+                        errorMessage = error.localizedDescription
+                    }
+                }
             }
         }
     }

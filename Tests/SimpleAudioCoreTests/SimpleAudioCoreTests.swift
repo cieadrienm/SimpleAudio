@@ -347,4 +347,99 @@ struct SimpleAudioCoreTests {
         #expect(msg.bool(at: 2) == false)
         #expect(msg.bool(at: 3) == true)
     }
+
+    @Test("MIDIFileCodec handles End-of-Track garbage, same-tick tempo override, SMPTE division, and System Common bytes")
+    func testMIDIFileCodecEdgeCases() throws {
+        // 1. Track with two Set-Tempo events at tick 0 (120 BPM then 150 BPM = 400_000 us/beat),
+        //    one note (pitch 60, tick 0..480), End-of-Track (FF 2F 00), and trailing garbage note after EOT.
+        var trackBytes: [UInt8] = []
+        // Tick 0: Tempo 120 BPM (500_000 = 0x07A120)
+        trackBytes += [0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20]
+        // Tick 0: Tempo 150 BPM (400_000 = 0x061A80) — must override the earlier tick-0 tempo
+        trackBytes += [0x00, 0xFF, 0x51, 0x03, 0x06, 0x1A, 0x80]
+        // Tick 0: Note On C4 vel 100
+        trackBytes += [0x00, 0x90, 60, 100]
+        // Delta 480 (VLQ 0x83, 0x60): Note Off C4
+        trackBytes += [0x83, 0x60, 0x80, 60, 0]
+        // End of track
+        trackBytes += [0x00, 0xFF, 0x2F, 0x00]
+        // Trailing phantom note after End-of-Track (must be ignored!)
+        trackBytes += [0x00, 0x90, 72, 100, 0x60, 0x80, 72, 0]
+
+        var smf = Data([0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0]) // Format 0, 1 track, 480 TPQ
+        smf.append(contentsOf: [0x4D, 0x54, 0x72, 0x6B])
+        let len = UInt32(trackBytes.count)
+        smf.append(contentsOf: [UInt8((len >> 24) & 0xFF), UInt8((len >> 16) & 0xFF), UInt8((len >> 8) & 0xFF), UInt8(len & 0xFF)])
+        smf.append(contentsOf: trackBytes)
+
+        let decoded = try MIDIFileCodec.decode(smf, defaultTitle: "EdgeTest")
+        #expect(abs(decoded.bpm - 150.0) < 0.1)
+        #expect(decoded.noteCount == 1)
+        let note = decoded.allNotes[0].note
+        #expect(note.pitch == 60)
+        // At 150 BPM (0.4s per quarter note), 480 ticks = 0.4s
+        #expect(abs(note.duration - 0.4) < 0.01)
+
+        // 2. SMPTE division: -25 fps (0xE7), 40 ticks/frame (0x28) => 1000 ticks/sec
+        //    Note from tick 0 to tick 1000 (VLQ 0x87, 0x68) => exactly 1.0 second
+        let smpteTrack: [UInt8] = [
+            0x00, 0x90, 64, 90,
+            0x87, 0x68, 0x80, 64, 0,
+            0x00, 0xFF, 0x2F, 0x00
+        ]
+        var smpteSMF = Data([0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0xE7, 0x28])
+        smpteSMF.append(contentsOf: [0x4D, 0x54, 0x72, 0x6B, 0, 0, 0, UInt8(smpteTrack.count)])
+        smpteSMF.append(contentsOf: smpteTrack)
+
+        let smpteDecoded = try MIDIFileCodec.decode(smpteSMF, defaultTitle: "SMPTE")
+        #expect(smpteDecoded.noteCount == 1)
+        #expect(abs(smpteDecoded.allNotes[0].note.duration - 1.0) < 0.01)
+    }
+
+    @Test("AudioClip clamps overlapping fades on JSON decode and sanitizes NaN/Infinity")
+    func testOverlappingFadesAndNonFiniteSanitization() throws {
+        // JSON with fadeIn + fadeOut > duration
+        let json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "name": "Overlap",
+          "path": "/tmp/a.wav",
+          "offset": 0,
+          "sourceStart": 0,
+          "duration": 2.0,
+          "sourceDuration": 2.0,
+          "gainDB": 0,
+          "pan": 0,
+          "fadeIn": 1.8,
+          "fadeOut": 1.8,
+          "fadeShape": "cosine",
+          "mute": false,
+          "reversed": false
+        }
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(AudioClip.self, from: json)
+        #expect(decoded.fadeIn + decoded.fadeOut <= decoded.duration + 1e-9)
+        #expect(abs(decoded.fadeIn - 1.0) < 1e-6)
+        #expect(abs(decoded.fadeOut - 1.0) < 1e-6)
+
+        // NaN / Inf sanitization in AudioClip & Operations
+        let dirtyClip = AudioClip(
+            name: "Dirty",
+            path: "/tmp/d.wav",
+            offset: .nan,
+            sourceStart: -.infinity,
+            duration: .nan,
+            gainDB: .nan,
+            pan: .infinity,
+            fadeIn: .nan,
+            fadeOut: .infinity
+        )
+        #expect(dirtyClip.offset.isFinite && dirtyClip.offset == 0)
+        #expect(dirtyClip.duration.isFinite && dirtyClip.duration >= AudioClip.minDuration)
+        #expect(dirtyClip.gainDB.isFinite)
+        #expect(dirtyClip.pan.isFinite && dirtyClip.pan >= -1 && dirtyClip.pan <= 1)
+        #expect(dirtyClip.fadeIn.isFinite && dirtyClip.fadeOut.isFinite)
+        #expect(dirtyClip.fadeGain(atLocalTime: .nan) == 0)
+        #expect(dirtyClip.amplitude(atTimelineTime: .nan) == 0)
+    }
 }

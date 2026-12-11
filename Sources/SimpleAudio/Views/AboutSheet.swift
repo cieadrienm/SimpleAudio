@@ -205,7 +205,7 @@ struct AboutSheet: View {
                 } label: {
                     if let relVer = availableUpdateVersion {
                         Text(L("↑ MAJ v\(relVer)", "↑ Update v\(relVer)"))
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced).monospacedDigit())
                             .foregroundStyle(Theme.background.swiftUI)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -213,10 +213,13 @@ struct AboutSheet: View {
                     } else {
                         Label(L("Mises à jour…", "Updates…"), systemImage: "arrow.triangle.2.circlepath")
                             .font(.system(size: 11.5))
+                            .lineLimit(1)
                     }
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.textDim.swiftUI)
+                .accessibilityLabel(L("Rechercher des mises à jour", "Check for Updates"))
 
                 Button {
                     close()
@@ -224,9 +227,12 @@ struct AboutSheet: View {
                 } label: {
                     Label(L("Guide (⌘?)", "Guide (⌘?)"), systemImage: "book.closed")
                         .font(.system(size: 11.5))
+                        .lineLimit(1)
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.textDim.swiftUI)
+                .accessibilityLabel(L("Guide d’utilisation", "User Guide"))
 
                 Button("OK", action: close)
                     .keyboardShortcut(.defaultAction)

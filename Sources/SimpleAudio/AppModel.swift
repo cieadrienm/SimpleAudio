@@ -257,6 +257,7 @@ final class AppModel {
     func newProject() {
         guard confirmDiscardIfDirty() else { return }
         engine.stop()
+        waveforms.retainOnly([])
         var p = AudioProject()
         let tID = p.addTrack(name: L("Piste 1", "Track 1"))
         store.replace(project: p, url: nil, isProjectFile: true)
@@ -1667,12 +1668,30 @@ final class AppModel {
 
     // MARK: Keyboard Handling
 
+    var hasKeyMonitor: Bool { keyMonitor != nil }
+
     func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             return MainActor.assumeIsolated { self.handleKeyDown(event) } ? nil : event
         }
+    }
+
+    func removeKeyMonitor() {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
+        flashTask?.cancel()
+        flashTask = nil
+    }
+
+    deinit {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        flashTask?.cancel()
     }
 
     func handleKeyDown(_ event: NSEvent) -> Bool {

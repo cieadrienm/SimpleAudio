@@ -21,18 +21,18 @@ struct StatusBar: View {
                     "Plage : \(TimeFormat.timecode(range.lowerBound)) → \(TimeFormat.timecode(range.upperBound)) (\(TimeFormat.shortDuration(range.upperBound - range.lowerBound)))",
                     "Range: \(TimeFormat.timecode(range.lowerBound)) → \(TimeFormat.timecode(range.upperBound)) (\(TimeFormat.shortDuration(range.upperBound - range.lowerBound)))"
                 ))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.rangeSelection))
             } else if let note = model.primarySelectedNote {
                 Text(L(
                     "Note \(GeneralMIDI.noteName(note.pitch)) · vél \(note.velocity) · \(TimeFormat.shortDuration(note.duration))",
                     "Note \(GeneralMIDI.noteName(note.pitch)) · vel \(note.velocity) · \(TimeFormat.shortDuration(note.duration))"
                 ))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textDim))
             } else if let clip = model.primarySelectedClip {
                 Text("\(clip.name) · \(TimeFormat.shortDuration(clip.duration)) · \(TimeFormat.decibels(clip.gainDB))")
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textDim))
             }
 
@@ -43,14 +43,14 @@ struct StatusBar: View {
                     "\(project.tracks.count) piste\(project.tracks.count > 1 ? "s" : "") · \(project.allClips.count) clip\(project.allClips.count > 1 ? "s" : "") · \(project.noteCount) note\(project.noteCount > 1 ? "s" : "") · \(Int(project.bpm)) BPM",
                     "\(project.tracks.count) track\(project.tracks.count > 1 ? "s" : "") · \(project.allClips.count) clip\(project.allClips.count > 1 ? "s" : "") · \(project.noteCount) note\(project.noteCount > 1 ? "s" : "") · \(Int(project.bpm)) BPM"
                 ))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textFaint))
             } else {
                 Text(L(
-                    "\(project.tracks.count) piste\(project.tracks.count > 1 ? "s" : "") · \(project.allClips.count) clip\(project.allClips.count > 1 ? "s" : "") · \(Int(project.sampleRate)) Hz",
-                    "\(project.tracks.count) track\(project.tracks.count > 1 ? "s" : "") · \(project.allClips.count) clip\(project.allClips.count > 1 ? "s" : "") · \(Int(project.sampleRate)) Hz"
+                    "\(project.tracks.count) piste\(project.tracks.count > 1 ? "s" : "") · \(project.allClips.count) clip\(project.allClips.count > 1 ? "s" : "") · \(TimeFormat.sampleRate(project.sampleRate))",
+                    "\(project.tracks.count) track\(project.tracks.count > 1 ? "s" : "") · \(project.allClips.count) clip\(project.allClips.count > 1 ? "s" : "") · \(TimeFormat.sampleRate(project.sampleRate))"
                 ))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textFaint))
             }
 
@@ -131,7 +131,7 @@ struct StatusBar: View {
                 .fill(Color(nsColor: active ? Theme.meterSafe : Theme.textFaint))
                 .frame(width: 6, height: 6)
             Text(label)
-                .font(.system(size: 10, design: .monospaced))
+                .font(.system(size: 10, design: .monospaced).monospacedDigit())
                 .foregroundStyle(Color(nsColor: Theme.textFaint))
         }
     }

@@ -93,30 +93,71 @@ public struct AudioClip: Identifiable, Equatable, Codable, Sendable {
         self.id = id
         self.name = name ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
         self.path = path
-        self.offset = max(0, offset)
-        self.sourceStart = max(0, sourceStart)
-        self.duration = max(Self.minDuration, duration)
-        self.sourceDuration = max(self.sourceStart + self.duration, sourceDuration ?? (self.sourceStart + self.duration))
-        self.gainDB = gainDB
-        self.pan = min(max(pan, -1), 1)
-        self.fadeIn = max(0, fadeIn)
-        self.fadeOut = max(0, fadeOut)
+        self.offset = offset.isFinite ? max(0, offset) : 0
+        self.sourceStart = sourceStart.isFinite ? max(0, sourceStart) : 0
+        self.duration = duration.isFinite ? max(Self.minDuration, duration) : Self.minDuration
+        let rawSrcDur = (sourceDuration != nil && sourceDuration!.isFinite) ? sourceDuration! : (self.sourceStart + self.duration)
+        self.sourceDuration = max(self.sourceStart + self.duration, rawSrcDur)
+        self.gainDB = gainDB.isFinite ? min(max(gainDB, -60), 24) : 0
+        self.pan = pan.isFinite ? min(max(pan, -1), 1) : 0
+        self.fadeIn = fadeIn.isFinite ? max(0, fadeIn) : 0
+        self.fadeOut = fadeOut.isFinite ? max(0, fadeOut) : 0
         self.fadeShape = fadeShape
         self.mute = mute
         self.reversed = reversed
         clampFades()
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, path, offset, sourceStart, duration, sourceDuration
+        case gainDB, pan, fadeIn, fadeOut, fadeShape, mute, reversed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        let path = try c.decode(String.self, forKey: .path)
+        let name = try c.decodeIfPresent(String.self, forKey: .name)
+        let offset = try c.decodeIfPresent(Double.self, forKey: .offset) ?? 0
+        let sourceStart = try c.decodeIfPresent(Double.self, forKey: .sourceStart) ?? 0
+        let duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? Self.minDuration
+        let sourceDuration = try c.decodeIfPresent(Double.self, forKey: .sourceDuration)
+        let gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB) ?? 0
+        let pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        let fadeIn = try c.decodeIfPresent(Double.self, forKey: .fadeIn) ?? 0
+        let fadeOut = try c.decodeIfPresent(Double.self, forKey: .fadeOut) ?? 0
+        let fadeShape = try c.decodeIfPresent(FadeShape.self, forKey: .fadeShape) ?? .cosine
+        let mute = try c.decodeIfPresent(Bool.self, forKey: .mute) ?? false
+        let reversed = try c.decodeIfPresent(Bool.self, forKey: .reversed) ?? false
+        self.init(
+            id: id,
+            name: name,
+            path: path,
+            offset: offset,
+            sourceStart: sourceStart,
+            duration: duration,
+            sourceDuration: sourceDuration,
+            gainDB: gainDB,
+            pan: pan,
+            fadeIn: fadeIn,
+            fadeOut: fadeOut,
+            fadeShape: fadeShape,
+            mute: mute,
+            reversed: reversed
+        )
+    }
+
     public var end: Double { offset + duration }
     public var sourceEnd: Double { sourceStart + duration }
 
     public var linearGain: Double {
-        gainDB <= -60 ? 0 : pow(10.0, gainDB / 20.0)
+        guard gainDB.isFinite else { return 1.0 }
+        return gainDB <= -60 ? 0 : pow(10.0, gainDB / 20.0)
     }
 
     /// Unity-center stereo balance gains: `(1, 1)` at `pan == 0` so unpanned clips remain bit-exact.
     public var panGains: (left: Double, right: Double) {
-        let p = min(max(pan, -1), 1)
+        let p = pan.isFinite ? min(max(pan, -1), 1) : 0
         let left = p <= 0 ? 1.0 : cos(p * .pi / 2.0)
         let right = p >= 0 ? 1.0 : cos(-p * .pi / 2.0)
         return (left, right)
@@ -124,11 +165,12 @@ public struct AudioClip: Identifiable, Equatable, Codable, Sendable {
 
     /// Clamps `fadeIn` and `fadeOut` so they stay non-negative and their sum does not exceed `duration`.
     public mutating func clampFades() {
-        fadeIn = min(max(0, fadeIn), duration)
-        fadeOut = min(max(0, fadeOut), duration)
+        let safeDur = duration.isFinite ? max(Self.minDuration, duration) : Self.minDuration
+        fadeIn = fadeIn.isFinite ? min(max(0, fadeIn), safeDur) : 0
+        fadeOut = fadeOut.isFinite ? min(max(0, fadeOut), safeDur) : 0
         let total = fadeIn + fadeOut
-        if total > duration, total > 0 {
-            let scale = duration / total
+        if total > safeDur, total > 0 {
+            let scale = safeDur / total
             fadeIn *= scale
             fadeOut *= scale
         }
@@ -136,21 +178,21 @@ public struct AudioClip: Identifiable, Equatable, Codable, Sendable {
 
     /// Multiplier (`0...1`) from `fadeIn` and `fadeOut` at `localTime` (`0...duration` from clip start).
     public func fadeGain(atLocalTime localTime: Double) -> Double {
-        guard localTime >= 0, localTime <= duration else { return 0 }
+        guard localTime.isFinite, duration.isFinite, localTime >= 0, localTime <= duration else { return 0 }
         var g = 1.0
-        if fadeIn > 1e-6, localTime < fadeIn {
+        if fadeIn.isFinite, fadeIn > 1e-6, localTime < fadeIn {
             g *= fadeShape.gain(at: localTime / fadeIn, isIn: true)
         }
-        if fadeOut > 1e-6, localTime > duration - fadeOut {
+        if fadeOut.isFinite, fadeOut > 1e-6, localTime > duration - fadeOut {
             let intoOut = localTime - (duration - fadeOut)
             g *= fadeShape.gain(at: intoOut / fadeOut, isIn: false)
         }
-        return g
+        return g.isFinite ? g : 0
     }
 
     /// Total linear amplitude multiplier at timeline `time` (`0` outside the clip or when muted).
     public func amplitude(atTimelineTime time: Double) -> Double {
-        guard !mute, time >= offset, time <= end else { return 0 }
+        guard !mute, time.isFinite, time >= offset, time <= end else { return 0 }
         return linearGain * fadeGain(atLocalTime: time - offset)
     }
 

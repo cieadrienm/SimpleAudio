@@ -6,6 +6,18 @@ The version is `VERSION` in `Scripts/bundle.sh`; each release is tagged `vX.Y.Z`
 À venir
 -------
 
+- **Fiabilité moteur, DSP & longévité (Passe 3)** :
+  - Lecture en boucle sans coupure ni fuite au-delà de `loopEnd` (`RenderPlan.renderLoopAware` découpant le buffer audio à l’échantillon près), et suppression de l’allocation/filtrage par échantillon dans le callback temps réel.
+  - Export asynchrone hors fil principal dans `ExportSheet` avec barre de progression, annulation (`Task.cancel()`) et transmission du nombre de canaux / normalisation pour les Stems.
+  - Correction de l’export natif Core Audio FLAC (`interleaved: false`), respect de la résolution binaire en CAF (16/24/32f), écriture PCM par blocs de 65 536 échantillons, et drainage concurrent stderr + timeout/annulation pour le repli `ffmpeg` (zéro deadlock de tube 64 Ko).
+  - Filtre de pondération K ITU-R BS.1770-4 exact à toutes fréquences d’échantillonnage (44,1 / 48 / 96 kHz via transformée bilinéaire), bornage des régions de silence à `fileDuration` et protection `NaN`/`±Inf` sur `nearestZeroCrossing` et `AudioClip` (y compris fondus chevauchants au décodage JSON).
+  - Durcissement `MIDIFileCodec` : arrêt sur fin de piste (`0x2F`), priorité du dernier changement de tempo à même tick, support exact de la division temporelle SMPTE, gestion des octets System Common (`0xF1`–`0xF6`) et protection contre les débordements VLQ.
+  - Cache `PCMStore` borné par budget mémoire LRU (512 Mo) + purge au changement de projet (`retainOnly`), annulation propre dans `WaveformCache`, et libération du moniteur clavier `NSEvent` + animations `CADisplayLink` à la fermeture.
+- **Ergonomie, lisibilité & accessibilité (Passe 3)** :
+  - Règle temporelle à deux niveaux : les capsules de marqueurs ne masquent plus les repères temps/mesures (`0:02 · M2`, `M3`…).
+  - Chiffres tabulaires (`.monospacedDigit()`) généralisés sur toutes les valeurs numériques, formatage homogène des fréquences (`48 000 Hz`), libellés d’accessibilité (`.accessibilityLabel`) et états de survol sur tous les boutons icônes et réglages.
+  - Fenêtre *À propos* : date de build propre hors bundle et boutons de pied de page sans troncature (`Mises à jour…`).
+
 - **Corrections moteur & édition** :
   - Prise en compte réelle du panoramique individuel de chaque clip (`AudioClip.pan`) dans le moteur temps réel (`RenderPlan`) et lors de l’export hors-ligne.
   - Prise en compte de `playbackRate` et des cibles personnalisées `targetPeakDB` / `targetLUFS` dans `AudioExporter.renderMixdown`.

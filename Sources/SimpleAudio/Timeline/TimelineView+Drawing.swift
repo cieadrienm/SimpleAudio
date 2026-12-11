@@ -1059,13 +1059,15 @@ extension TimelineView {
 
         let minor = TimelineGrid.step(secondsPerPoint: secondsPerPoint, minPoints: 14)
         let major = TimelineGrid.step(secondsPerPoint: secondsPerPoint, minPoints: 84)
+        let hasMarkers = !p.markers.isEmpty
+        let labelY = hasMarkers ? (ruler.minY + 16) : (ruler.minY + 8)
         var t = max(0, (time(for: ruler.minX) / minor).rounded(.down) * minor)
         let end = time(for: ruler.maxX)
         while t <= end {
             let px = x(for: t).rounded()
             let isMajor = abs(t / major - (t / major).rounded()) < 1e-6
             (isMajor ? Theme.textFaint : Theme.gridMajor).setFill()
-            CGRect(x: px, y: ruler.maxY - (isMajor ? 8 : 4), width: 1, height: isMajor ? 8 : 4).fill()
+            CGRect(x: px, y: ruler.maxY - (isMajor ? 7 : 3), width: 1, height: isMajor ? 7 : 3).fill()
             if isMajor {
                 let baseLabel = TimeFormat.rulerLabel(t, step: major)
                 let fullLabel: NSString
@@ -1075,7 +1077,7 @@ extension TimelineView {
                     fullLabel = baseLabel as NSString
                 }
                 fullLabel.draw(
-                    at: CGPoint(x: px + 4, y: ruler.minY + 3),
+                    at: CGPoint(x: px + 4, y: labelY),
                     withAttributes: TimelineStyle.ruler
                 )
             }
@@ -1098,7 +1100,7 @@ extension TimelineView {
             CGRect(x: a, y: ruler.maxY - 3, width: max(b - a, 1), height: 3).fill()
         }
 
-        // Markers in ruler
+        // Markers in upper ruler tier (no collision with lower time/bar ticks)
         let sortedMarkers = p.markers.sorted { $0.time < $1.time }
         for (idx, marker) in sortedMarkers.enumerated() {
             let mx = x(for: marker.time).rounded()
@@ -1116,8 +1118,8 @@ extension TimelineView {
             }
             guard mx >= ruler.minX - 60, mx <= ruler.maxX + 40 else { continue }
             let label = marker.name as NSString
-            let labelW = min(ceil(label.size(withAttributes: TimelineStyle.markerLabel).width) + 8, 90)
-            let pill = CGRect(x: mx, y: ruler.minY + 3, width: labelW, height: 13)
+            let labelW = min(ceil(label.size(withAttributes: TimelineStyle.markerLabel).width) + 8, 96)
+            let pill = CGRect(x: mx, y: ruler.minY + 2, width: labelW, height: 13)
             (selected ? Theme.selection : color).setFill()
             let pillPath = NSBezierPath(roundedRect: pill, xRadius: 2.5, yRadius: 2.5)
             pillPath.fill()

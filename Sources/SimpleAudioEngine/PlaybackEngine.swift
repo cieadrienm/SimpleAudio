@@ -569,6 +569,100 @@ public struct RenderPlan: @unchecked Sendable {
         vDSP_maxmgv(outRight, 1, &peakR, count)
         return (peakL, peakR)
     }
+
+    /// Loop-aware sample-accurate render that splits the buffer cleanly at `loopRange.upperBound`
+    /// so audio past the loop end never leaks into the output buffer.
+    @inline(__always)
+    public func renderLoopAware(
+        startTime: Double,
+        frameCount: Int,
+        sampleRate: Double,
+        loopRange: ClosedRange<Double>?,
+        outLeft: UnsafeMutablePointer<Float>,
+        outRight: UnsafeMutablePointer<Float>,
+        synthesizeMIDI: Bool = true
+    ) -> (peakL: Float, peakR: Float, nextTime: Double, didWrap: Bool) {
+        guard frameCount > 0, sampleRate > 0 else { return (0, 0, startTime, false) }
+        let dt = (1.0 / sampleRate) * playbackRate
+        guard let loop = loopRange, loop.upperBound > loop.lowerBound + 0.01 else {
+            let (pL, pR) = render(
+                startTime: startTime,
+                frameCount: frameCount,
+                sampleRate: sampleRate,
+                outLeft: outLeft,
+                outRight: outRight,
+                synthesizeMIDI: synthesizeMIDI
+            )
+            return (pL, pR, startTime + Double(frameCount) * dt, false)
+        }
+
+        let loopSpan = loop.upperBound - loop.lowerBound
+        var cursorTime = startTime
+        if cursorTime >= loop.upperBound {
+            cursorTime = loop.lowerBound + (cursorTime - loop.upperBound).truncatingRemainder(dividingBy: loopSpan)
+        }
+
+        var remaining = frameCount
+        var written = 0
+        var maxL: Float = 0
+        var maxR: Float = 0
+        var wrapped = false
+
+        while remaining > 0 {
+            let timeToEnd = loop.upperBound - cursorTime
+            let framesUntilWrap = max(0, Int((timeToEnd / max(dt, 1e-12)).rounded(.down)))
+            if framesUntilWrap >= remaining {
+                let (pL, pR) = render(
+                    startTime: cursorTime,
+                    frameCount: remaining,
+                    sampleRate: sampleRate,
+                    outLeft: outLeft + written,
+                    outRight: outRight + written,
+                    synthesizeMIDI: synthesizeMIDI
+                )
+                if pL > maxL { maxL = pL }
+                if pR > maxR { maxR = pR }
+                cursorTime += Double(remaining) * dt
+                written += remaining
+                remaining = 0
+            } else {
+                if framesUntilWrap > 0 {
+                    let (pL, pR) = render(
+                        startTime: cursorTime,
+                        frameCount: framesUntilWrap,
+                        sampleRate: sampleRate,
+                        outLeft: outLeft + written,
+                        outRight: outRight + written,
+                        synthesizeMIDI: synthesizeMIDI
+                    )
+                    if pL > maxL { maxL = pL }
+                    if pR > maxR { maxR = pR }
+                    written += framesUntilWrap
+                    remaining -= framesUntilWrap
+                }
+                cursorTime = loop.lowerBound
+                wrapped = true
+                // Guard against degenerate tiny loops causing excess iterations
+                if framesUntilWrap == 0 && remaining > 0 {
+                    let take = min(remaining, max(1, Int((loopSpan / max(dt, 1e-12)).rounded(.down))))
+                    let (pL, pR) = render(
+                        startTime: cursorTime,
+                        frameCount: take,
+                        sampleRate: sampleRate,
+                        outLeft: outLeft + written,
+                        outRight: outRight + written,
+                        synthesizeMIDI: synthesizeMIDI
+                    )
+                    if pL > maxL { maxL = pL }
+                    if pR > maxR { maxR = pR }
+                    cursorTime += Double(take) * dt
+                    written += take
+                    remaining -= take
+                }
+            }
+        }
+        return (maxL, maxR, cursorTime, wrapped)
+    }
 }
 
 /// Shared state accessed by both the main thread and the Core Audio render callback.
@@ -876,6 +970,7 @@ public final class PlaybackEngine {
     }
 
     public func seek(to seconds: Double) {
+        guard seconds.isFinite else { return }
         let total = renderState.withLock { $0.plan.totalDuration }
         let clamped = total > 0 ? min(max(0, seconds), total) : max(0, seconds)
         let nowUptime = ProcessInfo.processInfo.systemUptime
@@ -972,18 +1067,24 @@ public final class PlaybackEngine {
             var pL: Float = 0
             var pR: Float = 0
 
+            var nextTime = snapshot.time + Double(n) * dt
+            var didWrapLoop = false
+
             if snapshot.playing {
-                // Render audio clips (+ analytic MIDI if AppleMIDISynth is not used)
-                let (audioPL, audioPR) = snapshot.plan.render(
+                // Render audio clips sample-accurately across loop boundaries (+ analytic MIDI if AppleMIDISynth is not used)
+                let renderResult = snapshot.plan.renderLoopAware(
                     startTime: snapshot.time,
                     frameCount: n,
                     sampleRate: sampleRate,
+                    loopRange: snapshot.loop,
                     outLeft: outL,
                     outRight: outR,
                     synthesizeMIDI: !snapshot.useApple
                 )
-                pL = audioPL
-                pR = audioPR
+                pL = renderResult.peakL
+                pR = renderResult.peakR
+                nextTime = renderResult.nextTime
+                didWrapLoop = renderResult.didWrap
 
                 // If AppleMIDISynth is active and MIDI notes exist, schedule sample-accurate MIDI events
                 if snapshot.useApple, let au = snapshot.synthUnit, !snapshot.plan.midiPlan.notes.isEmpty {
@@ -1088,6 +1189,7 @@ public final class PlaybackEngine {
                         for pIdx in previews.indices {
                             let voice = previews[pIdx]
                             let elapsed = -voice.start
+                            guard elapsed < voice.releaseEnd else { continue }
                             let s = MIDIRenderPlan.synthesizeVoice(note: voice, localTime: elapsed, noteDuration: voice.end)
                             sL += s * voice.leftGain * 0.25
                             sR += s * voice.rightGain * 0.25
@@ -1107,12 +1209,12 @@ public final class PlaybackEngine {
                                 synthChannel: voice.synthChannel
                             )
                         }
-                        previews.removeAll { (-$0.start) >= $0.releaseEnd }
                         outL[i] += sL
                         outR[i] += sR
                         if abs(outL[i]) > pL { pL = abs(outL[i]) }
                         if abs(outR[i]) > pR { pR = abs(outR[i]) }
                     }
+                    previews.removeAll { (-$0.start) >= $0.releaseEnd }
                 }
             }
 
@@ -1127,12 +1229,13 @@ public final class PlaybackEngine {
                 return noErr
             }
 
-            var nextTime = snapshot.time + Double(n) * dt
             var ended = false
 
             if let loop = snapshot.loop, loop.upperBound > loop.lowerBound + 0.01 {
-                if nextTime >= loop.upperBound {
-                    nextTime = loop.lowerBound + (nextTime - loop.upperBound).truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
+                if didWrapLoop || nextTime >= loop.upperBound {
+                    if nextTime >= loop.upperBound {
+                        nextTime = loop.lowerBound + (nextTime - loop.upperBound).truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
+                    }
                     syncNeeded = true
                 }
             } else if snapshot.plan.totalDuration > 0, nextTime >= snapshot.plan.totalDuration {

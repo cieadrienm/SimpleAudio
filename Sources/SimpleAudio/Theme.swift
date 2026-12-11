@@ -127,4 +127,14 @@ enum TimeFormat {
         if abs(pct) <= 1 { return "C" }
         return pct < 0 ? "\(-pct)L" : "\(pct)R"
     }
+
+    static func sampleRate(_ hz: Double) -> String {
+        let rate = max(0, Int(hz.isFinite ? hz.rounded() : 48_000))
+        let thousands = rate / 1000
+        let remainder = rate % 1000
+        if thousands > 0 {
+            return String(format: "%d\u{202F}%03d Hz", thousands, remainder)
+        }
+        return "\(rate) Hz"
+    }
 }

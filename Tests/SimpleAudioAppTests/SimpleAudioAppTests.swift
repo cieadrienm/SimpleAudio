@@ -88,4 +88,26 @@ struct SimpleAudioAppTests {
         #expect(model.handleKeyDown(cmdDot) == true)
         #expect(abs(model.playhead - 0.0) < 1e-5)
     }
+
+    @Test("AppModel installs and cleanly removes local key monitor")
+    @MainActor
+    func testAppModelKeyMonitorCleanup() {
+        let model = AppModel()
+        #expect(!model.hasKeyMonitor)
+        model.installKeyMonitor()
+        #expect(model.hasKeyMonitor)
+        model.removeKeyMonitor()
+        #expect(!model.hasKeyMonitor)
+        // Idempotent second removal
+        model.removeKeyMonitor()
+        #expect(!model.hasKeyMonitor)
+    }
+
+    @Test("AppVersion buildDateLabel avoids dangling Build prefix when build number is absent")
+    func testAppVersionBuildDateLabelWithoutBuild() {
+        let vNoBuild = AppVersion(version: "0.9.1", build: nil, buildDate: "2026-12-11 14:16")
+        #expect(vNoBuild.buildDateLabel == "2026-12-11 14:16")
+        let vWithBuild = AppVersion(version: "0.9.1", build: "42", buildDate: "2026-12-11 14:16")
+        #expect(vWithBuild.buildDateLabel == "Build 42 · 2026-12-11 14:16")
+    }
 }

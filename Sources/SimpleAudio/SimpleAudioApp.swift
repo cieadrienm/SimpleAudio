@@ -500,6 +500,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        model.removeKeyMonitor()
+        model.engine.shutdown()
+        apiServer?.stop()
+        oscServer?.stop()
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let first = urls.first else { return }
         if first.pathExtension.lowercased() == "simpleaudio" {

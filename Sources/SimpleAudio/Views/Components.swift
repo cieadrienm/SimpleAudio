@@ -1,4 +1,5 @@
 import SwiftUI
+import SimpleAudioCore
 
 struct SectionHeader: View {
     let title: String
@@ -86,7 +87,7 @@ struct NumberField: View {
         HStack(spacing: 4) {
             TextField("", text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
                 .foregroundStyle(Color(nsColor: Theme.text))
                 .multilineTextAlignment(.trailing)
                 .focused($focused)
@@ -100,7 +101,7 @@ struct NumberField: View {
                 }
             if !unit.isEmpty {
                 Text(unit)
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textFaint))
             }
             VStack(spacing: 1) {
@@ -112,6 +113,8 @@ struct NumberField: View {
                         .frame(width: 12, height: 8)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L("Augmenter la valeur", "Increment value"))
+                .help(L("Augmenter", "Increment"))
                 Button {
                     onCommit(min(max(value - step, range.lowerBound), range.upperBound))
                 } label: {
@@ -120,6 +123,8 @@ struct NumberField: View {
                         .frame(width: 12, height: 8)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L("Diminuer la valeur", "Decrement value"))
+                .help(L("Diminuer", "Decrement"))
             }
             .foregroundStyle(Color(nsColor: Theme.textDim))
         }
@@ -200,10 +205,13 @@ struct CommitField: View {
 struct IconButton: View {
     let symbol: String
     var helpText: String = ""
+    var accessibilityLabelText: String? = nil
     var active: Bool = false
     var tint: Color = Color(nsColor: Theme.accent)
     var disabled: Bool = false
     let action: () -> Void
+
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -217,11 +225,17 @@ struct IconButton: View {
                 .frame(width: 26, height: 24)
                 .background(
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(active ? tint : Color.white.opacity(disabled ? 0.02 : 0.06))
+                        .fill(
+                            active
+                                ? tint.opacity(hovered ? 0.92 : 1.0)
+                                : Color.white.opacity(disabled ? 0.02 : (hovered ? 0.12 : 0.06))
+                        )
                 )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .onHover { hovered = $0 && !disabled }
+        .accessibilityLabel(accessibilityLabelText ?? helpText)
         .help(helpText)
     }
 }
@@ -233,6 +247,8 @@ struct TextButton: View {
     var compact: Bool = false
     var disabled: Bool = false
     let action: () -> Void
+
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -257,13 +273,14 @@ struct TextButton: View {
                 RoundedRectangle(cornerRadius: 5)
                     .fill(
                         prominent
-                            ? Color(nsColor: Theme.accent).opacity(disabled ? 0.35 : 1.0)
-                            : Color.white.opacity(disabled ? 0.02 : 0.07)
+                            ? Color(nsColor: Theme.accent).opacity(disabled ? 0.35 : (hovered ? 0.90 : 1.0))
+                            : Color.white.opacity(disabled ? 0.02 : (hovered ? 0.13 : 0.07))
                     )
             )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .onHover { hovered = $0 && !disabled }
     }
 }
 

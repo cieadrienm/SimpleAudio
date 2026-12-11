@@ -42,28 +42,33 @@ public enum AudioAnalysis {
         thresholdDB: Double = -42,
         minDuration: Double = 0.15
     ) -> [SilenceRegion] {
-        guard !waveform.peaks.isEmpty, waveform.binsPerSecond > 0 else { return [] }
+        guard !waveform.peaks.isEmpty,
+              waveform.binsPerSecond > 0,
+              thresholdDB.isFinite,
+              minDuration.isFinite else { return [] }
+        let safeMinDuration = max(0, minDuration)
         let linearThreshold = Float(pow(10.0, thresholdDB / 20.0))
         let bps = waveform.binsPerSecond
+        let maxDuration = waveform.duration > 0 ? waveform.duration : (Double(waveform.peaks.count) / bps)
         var regions: [SilenceRegion] = []
         var silenceStartBin: Int?
 
         for (i, p) in waveform.peaks.enumerated() {
-            if p <= linearThreshold {
+            if !p.isFinite || p <= linearThreshold {
                 if silenceStartBin == nil { silenceStartBin = i }
             } else if let s = silenceStartBin {
-                let start = Double(s) / bps
-                let end = Double(i) / bps
-                if end - start >= minDuration {
+                let start = min(Double(s) / bps, maxDuration)
+                let end = min(Double(i) / bps, maxDuration)
+                if end - start >= safeMinDuration {
                     regions.append(SilenceRegion(start: start, end: end))
                 }
                 silenceStartBin = nil
             }
         }
         if let s = silenceStartBin {
-            let start = Double(s) / bps
-            let end = Double(waveform.peaks.count) / bps
-            if end - start >= minDuration {
+            let start = min(Double(s) / bps, maxDuration)
+            let end = min(Double(waveform.peaks.count) / bps, maxDuration)
+            if end - start >= safeMinDuration {
                 regions.append(SilenceRegion(start: start, end: end))
             }
         }
@@ -72,12 +77,15 @@ public enum AudioAnalysis {
 
     /// Finds the zero-crossing nearest to `time` (within `±window` seconds) in channel 0 of `pcm`.
     public static func nearestZeroCrossing(in pcm: AudioPCMData, around time: Double, window: Double = 0.015) -> Double {
-        guard let ch = pcm.channels.first, ch.count > 2, pcm.sampleRate > 0 else { return time }
-        let center = Int((time * pcm.sampleRate).rounded())
-        let radius = max(1, Int((window * pcm.sampleRate).rounded()))
+        guard time.isFinite else { return 0 }
+        guard let ch = pcm.channels.first, ch.count > 2, pcm.sampleRate > 0 else { return max(0, time) }
+        let safeWindow = (window.isFinite && window > 0) ? window : 0.015
+        let clampedTime = min(max(0, time), pcm.duration)
+        let center = min(max(0, Int((clampedTime * pcm.sampleRate).rounded())), ch.count - 1)
+        let radius = max(1, Int((safeWindow * pcm.sampleRate).rounded()))
         let lo = max(1, center - radius)
         let hi = min(ch.count - 1, center + radius)
-        guard lo < hi else { return time }
+        guard lo <= hi else { return clampedTime }
 
         var bestIndex = center
         var bestDistance = Int.max
@@ -187,18 +195,37 @@ public enum AudioAnalysis {
         return finalMean > 1e-12 ? -0.691 + 10.0 * log10(finalMean) : -70.0
     }
 
-    /// Two-stage ITU-R BS.1770 K-weighting filter (high-shelf +4 dB above 1.5 kHz + high-pass RLB at 38 Hz).
+    /// Two-stage ITU-R BS.1770-4 K-weighting filter (high-shelf +4 dB above ~1.68 kHz + RLB high-pass at 38.1 Hz)
+    /// computed analytically via bilinear transform for any sample rate (44.1 kHz, 48 kHz, 96 kHz, etc.).
     private static func kWeightFilter(_ samples: [Float], sampleRate: Double) -> [Float] {
-        // Pre-computed coefficients for 48 kHz (standard BS.1770-4); scaled smoothly via vDSP_biquad
-        let coeffs48k: [Double] = [
-            // Stage 1: High-shelf pre-filter
-            1.53512485958697, -2.69169618940638, 1.19839281085285,
-            -1.69065929318241, 0.73248077421585,
-            // Stage 2: High-pass RLB filter
-            1.0, -2.0, 1.0,
-            -1.99004745483398, 0.99007225036621,
+        let fs = (sampleRate.isFinite && sampleRate >= 8_000) ? sampleRate : 48_000.0
+        // Stage 1: ITU-R BS.1770-4 acoustic head high-shelf pre-filter
+        let shelfDB = 3.999843853973347
+        let f0Shelf = 1681.974450955533
+        let qShelf = 0.7071752369554196
+        let kShelf = tan(.pi * f0Shelf / fs)
+        let vh = pow(10.0, shelfDB / 20.0)
+        let vb = pow(vh, 0.4996667741545416)
+        let a0Shelf = 1.0 + kShelf / qShelf + kShelf * kShelf
+        let b0Shelf = (vh + vb * kShelf / qShelf + kShelf * kShelf) / a0Shelf
+        let b1Shelf = 2.0 * (kShelf * kShelf - vh) / a0Shelf
+        let b2Shelf = (vh - vb * kShelf / qShelf + kShelf * kShelf) / a0Shelf
+        let a1Shelf = 2.0 * (kShelf * kShelf - 1.0) / a0Shelf
+        let a2Shelf = (1.0 - kShelf / qShelf + kShelf * kShelf) / a0Shelf
+
+        // Stage 2: ITU-R BS.1770-4 RLB high-pass weighting filter
+        let f0HP = 38.13547087602444
+        let qHP = 0.5003270373238773
+        let kHP = tan(.pi * f0HP / fs)
+        let a0HP = 1.0 + kHP / qHP + kHP * kHP
+        let a1HP = 2.0 * (kHP * kHP - 1.0) / a0HP
+        let a2HP = (1.0 - kHP / qHP + kHP * kHP) / a0HP
+
+        let coeffs: [Double] = [
+            b0Shelf, b1Shelf, b2Shelf, a1Shelf, a2Shelf,
+            1.0, -2.0, 1.0, a1HP, a2HP,
         ]
-        guard let setup = vDSP_biquad_CreateSetup(coeffs48k, 2) else { return samples }
+        guard let setup = vDSP_biquad_CreateSetup(coeffs, 2) else { return samples }
         defer { vDSP_biquad_DestroySetup(setup) }
         var out = [Float](repeating: 0, count: samples.count)
         var delay = [Float](repeating: 0, count: 2 * 2 + 2)

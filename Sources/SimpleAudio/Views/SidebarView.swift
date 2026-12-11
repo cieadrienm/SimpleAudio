@@ -52,6 +52,7 @@ struct SidebarView: View {
                                         .foregroundStyle(Color(nsColor: Theme.textDim))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(L("Ajouter une piste MIDI", "Add MIDI Track"))
                                 .help(L("Ajouter une piste MIDI (⌃⌘N)", "Add MIDI Track (⌃⌘N)"))
 
                                 Button {
@@ -62,6 +63,7 @@ struct SidebarView: View {
                                         .foregroundStyle(Color(nsColor: Theme.textDim))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(L("Ajouter une piste audio", "Add Audio Track"))
                                 .help(L("Ajouter une piste audio (⌥⌘N)", "Add Audio Track (⌥⌘N)"))
                             }
                         }
@@ -84,6 +86,7 @@ struct SidebarView: View {
                                     .foregroundStyle(Color(nsColor: Theme.textDim))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(L("Importer des fichiers audio", "Import Audio Files"))
                             .help(L("Importer des fichiers audio (⌘I)", "Import Audio Files (⌘I)"))
                         }
 
@@ -112,6 +115,7 @@ struct SidebarView: View {
                                     .foregroundStyle(Color(nsColor: Theme.textDim))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(L("Ajouter un marqueur à la tête de lecture", "Add Marker at Playhead"))
                             .help(L("Ajouter un marqueur à la tête de lecture (K)", "Add Marker at Playhead (K)"))
                         }
 
@@ -200,7 +204,7 @@ struct SidebarView: View {
                     .background(RoundedRectangle(cornerRadius: 2.5).fill(Color(nsColor: Theme.soloColor)))
             }
             Text(track.isMIDI ? "\(track.notes.count)♩" : "\(track.clips.count)")
-                .font(.system(size: 10, design: .monospaced))
+                .font(.system(size: 10, design: .monospaced).monospacedDigit())
                 .foregroundStyle(Color(nsColor: Theme.textFaint))
             if totalTracks > 1 {
                 HStack(spacing: 1) {
@@ -214,6 +218,7 @@ struct SidebarView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(trackIdx == 0)
+                    .accessibilityLabel(L("Monter la piste \(track.name)", "Move track \(track.name) up"))
                     .help(L("Monter la piste (⌥↑)", "Move Track Up (⌥↑)"))
 
                     Button {
@@ -226,6 +231,7 @@ struct SidebarView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(trackIdx >= totalTracks - 1)
+                    .accessibilityLabel(L("Descendre la piste \(track.name)", "Move track \(track.name) down"))
                     .help(L("Descendre la piste (⌥↓)", "Move Track Down (⌥↓)"))
                 }
             }
@@ -279,7 +285,7 @@ struct SidebarView: View {
                     .foregroundStyle(Color(nsColor: Theme.text))
                     .lineLimit(1)
                 Text(TimeFormat.shortDuration(entry.duration))
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: 10, design: .monospaced).monospacedDigit())
                     .foregroundStyle(Color(nsColor: Theme.textFaint))
             }
             Spacer()
@@ -309,7 +315,7 @@ struct SidebarView: View {
                 .lineLimit(1)
             Spacer()
             Text(TimeFormat.timecode(marker.time))
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.system(size: 10.5, design: .monospaced).monospacedDigit())
                 .foregroundStyle(Color(nsColor: Theme.textDim))
         }
         .padding(.horizontal, 8)

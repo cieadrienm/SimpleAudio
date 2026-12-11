@@ -26,7 +26,7 @@ final class TimelineView: NSView {
         static let headerWidth: CGFloat = 178
         static let pianoKeysWidth: CGFloat = 32
         static let overviewHeight: CGFloat = 28
-        static let rulerHeight: CGFloat = 24
+        static let rulerHeight: CGFloat = 30
         static let topBarHeight: CGFloat = overviewHeight + rulerHeight
         static let laneGap: CGFloat = 1
         static let leadIn: CGFloat = 10
@@ -160,6 +160,13 @@ final class TimelineView: NSView {
         let fps = window?.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 60
         let clamped = min(max(fps, 60), 120)
         return 1.0 / Double(clamped)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil {
+            cancelElasticAnimation()
+        }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
