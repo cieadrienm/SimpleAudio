@@ -408,7 +408,14 @@ public final class SimpleUpdater {
                 try Self.verifyCodeSignature(of: newAppURL)
 
                 let destURL = Self.targetInstallURL(appName: appName)
-                try Self.launchSwapAndRestartScript(newAppURL: newAppURL, destURL: destURL, tempDir: tempRoot)
+                let logFile = Self.updateLogURL(appName: appName)
+                Self.appendUpdateLog(
+                    "Starting install of \(appName) v\(release.version) (build \(release.build.map(String.init) ?? "-")) from \(newAppURL.path) -> \(destURL.path)",
+                    to: logFile
+                )
+                try Self.installBundleAtomically(from: newAppURL, to: destURL, logFile: logFile)
+                try? FileManager.default.removeItem(at: tempRoot)
+                try Self.launchRelaunchScript(destURL: destURL, logFile: logFile)
 
                 await MainActor.run {
                     NSApp.terminate(nil)
@@ -421,12 +428,152 @@ public final class SimpleUpdater {
         }
     }
 
+    public nonisolated static func resolveInstallTarget(currentBundleURL: URL, appName: String) -> URL {
+        let fallback = URL(fileURLWithPath: "/Applications/\(appName).app")
+        guard currentBundleURL.pathExtension == "app" else { return fallback }
+        if currentBundleURL.path.contains("/AppTranslocation/") { return fallback }
+        if let values = try? currentBundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]),
+           values.volumeIsReadOnly == true { return fallback }
+        return currentBundleURL
+    }
+
     private nonisolated static func targetInstallURL(appName: String) -> URL {
-        let currentURL = Bundle.main.bundleURL
-        if currentURL.pathExtension == "app" {
-            return currentURL
+        resolveInstallTarget(currentBundleURL: Bundle.main.bundleURL, appName: appName)
+    }
+
+    public struct InstalledBundleInfo: Equatable, Sendable {
+        public let version: String
+        public let build: Int?
+        public let executableName: String?
+    }
+
+    public nonisolated static func readBundleInfo(at appURL: URL) -> InstalledBundleInfo? {
+        let plistURL = appURL.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              let version = plist["CFBundleShortVersionString"] as? String else { return nil }
+        let build = (plist["CFBundleVersion"] as? String).flatMap(Int.init) ?? (plist["CFBundleVersion"] as? Int)
+        return InstalledBundleInfo(version: version, build: build, executableName: plist["CFBundleExecutable"] as? String)
+    }
+
+    public nonisolated static func updateLogURL(appName: String) -> URL {
+        let safeName = appName.replacingOccurrences(of: "/", with: "-")
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/SimpleUpdater", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        return logsDir.appendingPathComponent("\(safeName).log")
+    }
+
+    public nonisolated static func appendUpdateLog(_ message: String, to logFile: URL) {
+        let line = "[\(ISO8601DateFormatter().string(from: Date()))] \(message)\n"
+        guard let data = line.data(using: .utf8) else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let attrs = try? fm.attributesOfItem(atPath: logFile.path),
+           let size = attrs[.size] as? UInt64, size > 262_144 { try? fm.removeItem(at: logFile) }
+        if fm.fileExists(atPath: logFile.path), let handle = try? FileHandle(forWritingTo: logFile) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            try? data.write(to: logFile, options: .atomic)
         }
-        return URL(fileURLWithPath: "/Applications/\(appName).app")
+    }
+
+    private nonisolated static func isPermissionError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSPOSIXErrorDomain && (ns.code == Int(EACCES) || ns.code == Int(EPERM)) { return true }
+        if ns.domain == NSCocoaErrorDomain && (ns.code == NSFileWriteNoPermissionError || ns.code == NSFileWriteVolumeReadOnlyError) { return true }
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error, isPermissionError(underlying) { return true }
+        let msg = ns.localizedDescription.lowercased()
+        return msg.contains("permission denied") || msg.contains("operation not permitted") || msg.contains("not permitted")
+    }
+
+    private nonisolated static func shellQuote(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private nonisolated static func appleScriptEscape(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    public nonisolated static func installBundleAtomically(
+        from newAppURL: URL,
+        to destURL: URL,
+        logFile: URL,
+        allowAdminFallback: Bool = true
+    ) throws {
+        guard let expectedInfo = readBundleInfo(at: newAppURL) else {
+            throw NSError(domain: "SimpleUpdater", code: 13, userInfo: [
+                NSLocalizedDescriptionKey: L("Info.plist manquant ou invalide dans la mise à jour téléchargée.", "Missing or invalid Info.plist in downloaded update.")
+            ])
+        }
+        _ = try? runProcess("/usr/bin/xattr", arguments: ["-dr", "com.apple.quarantine", newAppURL.path])
+        let fm = FileManager.default
+        let parentDir = destURL.deletingLastPathComponent()
+        let stagedURL = parentDir.appendingPathComponent(".\(destURL.lastPathComponent).staging-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: stagedURL) }
+        do {
+            try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
+            try runProcess("/usr/bin/ditto", arguments: [newAppURL.path, stagedURL.path])
+            _ = try? runProcess("/usr/bin/xattr", arguments: ["-dr", "com.apple.quarantine", stagedURL.path])
+            if fm.fileExists(atPath: destURL.path) {
+                _ = try fm.replaceItemAt(destURL, withItemAt: stagedURL, backupItemName: nil, options: [.usingNewMetadataOnly])
+            } else {
+                try fm.moveItem(at: stagedURL, to: destURL)
+            }
+            appendUpdateLog("In-process atomic swap succeeded at \(destURL.path)", to: logFile)
+        } catch {
+            try? fm.removeItem(at: stagedURL)
+            appendUpdateLog("In-process swap failed: \(error.localizedDescription)", to: logFile)
+            guard allowAdminFallback && isPermissionError(error) else { throw error }
+            appendUpdateLog("Retrying atomic swap with administrator privileges...", to: logFile)
+            try installBundleWithAdminPrivileges(from: newAppURL, to: destURL)
+            appendUpdateLog("Administrator-privileged swap succeeded at \(destURL.path)", to: logFile)
+        }
+        guard let installedInfo = readBundleInfo(at: destURL),
+              installedInfo.version == expectedInfo.version,
+              (expectedInfo.build == nil || installedInfo.build == expectedInfo.build) else {
+            let actual = readBundleInfo(at: destURL)
+            let detail = "expected v\(expectedInfo.version) (\(expectedInfo.build.map(String.init) ?? "-")), found v\(actual?.version ?? "?") (\(actual?.build.map(String.init) ?? "-"))"
+            appendUpdateLog("Post-swap verification FAILED: \(detail)", to: logFile)
+            throw NSError(domain: "SimpleUpdater", code: 14, userInfo: [
+                NSLocalizedDescriptionKey: L("Le remplacement du bundle n'a pas pris effet (\(detail)). Journal : \(logFile.path)", "Bundle replacement did not take effect (\(detail)). Log: \(logFile.path)")
+            ])
+        }
+        if let execName = installedInfo.executableName, !execName.isEmpty {
+            let execPath = destURL.appendingPathComponent("Contents/MacOS/\(execName)").path
+            guard fm.isExecutableFile(atPath: execPath) else {
+                appendUpdateLog("Post-swap verification FAILED: missing executable \(execPath)", to: logFile)
+                throw NSError(domain: "SimpleUpdater", code: 15, userInfo: [
+                    NSLocalizedDescriptionKey: L("Exécutable manquant après installation (\(execName)). Journal : \(logFile.path)", "Executable missing after installation (\(execName)). Log: \(logFile.path)")
+                ])
+            }
+        }
+        appendUpdateLog("Verified on disk: v\(installedInfo.version) (build \(installedInfo.build.map(String.init) ?? "-"))", to: logFile)
+    }
+
+    private nonisolated static func installBundleWithAdminPrivileges(from newAppURL: URL, to destURL: URL) throws {
+        let src = shellQuote(newAppURL.path)
+        let dst = shellQuote(destURL.path)
+        let dstNew = shellQuote(destURL.path + ".new")
+        let dstBak = shellQuote(destURL.path + ".bak")
+        let shellCmd = """
+        set -eu
+        rm -rf \(dstNew) \(dstBak)
+        /usr/bin/ditto \(src) \(dstNew)
+        /usr/bin/xattr -dr com.apple.quarantine \(dstNew) 2>/dev/null || true
+        if [ -e \(dst) ]; then mv \(dst) \(dstBak); fi
+        if mv \(dstNew) \(dst); then
+          rm -rf \(dstBak) 2>/dev/null || true
+          /usr/sbin/chown -R \(getuid()):\(getgid()) \(dst) 2>/dev/null || true
+        else
+          if [ -e \(dstBak) ]; then mv \(dstBak) \(dst) 2>/dev/null || true; fi
+          rm -rf \(dstNew) 2>/dev/null || true
+          exit 1
+        fi
+        """
+        try runProcess("/usr/bin/osascript", arguments: ["-e", "do shell script \"\(appleScriptEscape(shellCmd))\" with administrator privileges"])
     }
 
     private nonisolated static func findAppBundle(in directory: URL, preferredName: String) -> URL? {
@@ -508,11 +655,13 @@ public final class SimpleUpdater {
     public nonisolated static func makeSwapScript() -> String {
         """
         set -eu
+        trap '' HUP
         i=0
-        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 50 ]; do
-            sleep 0.2
+        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 150 ]; do
+            sleep 0.1
             i=$((i + 1))
         done
+        if kill -0 "$PID" 2>/dev/null; then exit 1; fi
         STAGED="${DEST}.new"
         BACKUP="${DEST}.bak"
         rm -rf "$STAGED" "$BACKUP"
@@ -528,21 +677,37 @@ public final class SimpleUpdater {
             rm -rf "$STAGED" "$TEMP_DIR" 2>/dev/null || true
             exit 1
         fi
-        /usr/bin/open "$DEST"
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" 2>/dev/null || true
+        /usr/bin/open -n "$DEST"
         rm -rf "$TEMP_DIR" 2>/dev/null || true
         """
     }
 
-    private nonisolated static func launchSwapAndRestartScript(newAppURL: URL, destURL: URL, tempDir: URL) throws {
+    public nonisolated static func makeRelaunchScript(pid: Int32, destURL: URL, logFile: URL) -> String {
+        let dst = shellQuote(destURL.path)
+        let log = shellQuote(logFile.path)
+        return """
+        trap '' HUP
+        exec >> \(log) 2>&1
+        i=0
+        while kill -0 \(pid) 2>/dev/null && [ "$i" -lt 150 ]; do
+            sleep 0.1
+            i=$((i + 1))
+        done
+        if kill -0 \(pid) 2>/dev/null; then
+            echo "[SimpleUpdater] Process \(pid) still alive after timeout; aborting relaunch."
+            exit 1
+        fi
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \(dst) 2>/dev/null || true
+        /usr/bin/open -n \(dst)
+        """
+    }
+
+    private nonisolated static func launchRelaunchScript(destURL: URL, logFile: URL) throws {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = ["-c", makeSwapScript()]
-        var env = ProcessInfo.processInfo.environment
-        env["PID"] = "\(ProcessInfo.processInfo.processIdentifier)"
-        env["NEW_APP"] = newAppURL.path
-        env["DEST"] = destURL.path
-        env["TEMP_DIR"] = tempDir.path
-        proc.environment = env
+        proc.arguments = ["-c", makeRelaunchScript(pid: ProcessInfo.processInfo.processIdentifier, destURL: destURL, logFile: logFile)]
+        proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try proc.run()
